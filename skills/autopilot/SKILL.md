@@ -269,11 +269,17 @@ The implementer doesn't grade its own work. Run the `sol-loop` skill on
 the local change before pushing, with these autopilot limits that
 override its defaults:
 
-- **Budget: at most 3 rounds**, no extension to 5. Stop after round 1 if
-  it returns only nits.
+- **Budget: sol-loop's own.** 3 rounds by default, extended to 5 only
+  under sol-loop's conditions (security, permissions, auth, data loss, or
+  state/concurrency, with a blocker or should still open with evidence).
+  Stop after round 1 if it returns only nits.
 - **Model: always use the latest GPT Sol** offered by
   `orchestrator_capabilities` (sol-loop's default). Don't pin an older
   version. Record which one ran in the ledger.
+- **Effort: high.** Pin it on every round's `delegate_task`
+  (`target.options`), or the native route's equivalent. If the route
+  can't set effort, say so in the ledger and leave `on high` out of the
+  review line.
 - Sol runs as a separate delegated reviewer (sol-loop's `delegate_task`
   route in T3; its native route elsewhere). It sees only the brief and
   the diff. You answer findings and make the fixes yourself.
@@ -281,11 +287,11 @@ override its defaults:
   the verification already run, and the evidence list.
 - After fixes, re-run the affected checks from step 6 (and recapture any
   evidence the fixes changed).
-- If a blocker or should is still open after round 3, or Sol can't be
+- If a blocker or should is still open when the budget runs out, or Sol can't be
   reached: continue to open the PR, but **auto-merge is off** for this run.
   List the open findings in the PR under **Review findings open**.
 - Record the ledger in `.autopilot/state.md` and add sol-loop's line to
-  the PR body (`Reviewed with sol-loop: <N> rounds with <model>. …`).
+  the PR body (`Reviewed with sol-loop: <N> rounds with <model> on high. …`).
 
 ## 7. Open the PR
 
@@ -301,7 +307,7 @@ Pass it the autopilot-only parts:
 - **Issue line:** `Fixes ABC-123` (or `Refs ABC-123` for a partial slice,
   see step 1). Task mode: `Task: <the user's request, verbatim>`, so
   reviewers and the merge-risk subagent know what was asked.
-- **Review line:** `Reviewed with sol-loop: <N> rounds with <model>. Sol
+- **Review line:** `Reviewed with sol-loop: <N> rounds with <model> on high. Sol
   verdict: <verdict>`, plus **Review findings open** when step 6b left
   any.
 - **Sections** from this run: Evidence and Verification (steps 6 and 8b),
