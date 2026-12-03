@@ -21,7 +21,7 @@ Classify the change and pick **every** row that applies:
 | iOS / native app | Build and run on the iOS Simulator; XCTest/XCUITest when present | Simulator screenshots or recording, before/after |
 | Flow / state machine / architecture / data flow | Unit or integration tests over each branch of the flow | Mermaid diagram of the flow (`pretty-mermaid`), before and after |
 | Logic / bug fix | Unit test that fails on the base and passes with the fix (write it first) | Test name + failing-then-passing output |
-| API / backend | Integration test; real request against the local server | Request/response transcript (redact secrets) |
+| API / backend | Integration test; real request against the local server | Request/response transcript, recorded through the secret filter in "Secrets" |
 | Performance | Benchmark or profile on base vs branch | Numbers table, same machine and conditions |
 | Refactor (no behavior change) | Existing suite green; add characterization tests where coverage is thin | Test output + explicit "no behavior change" statement |
 | Data migration / schema | Run migration up and down locally against a disposable DB | Migration output; note rollback path |
@@ -42,18 +42,45 @@ Classify the change and pick **every** row that applies:
 ## 2. Where evidence lives
 
 **Evidence never gets committed.** Everything goes under `.autopilot/`
-(captures in `.autopilot/captures/`). Before creating anything there,
-make sure git ignores it locally without touching tracked files:
+(captures in `.autopilot/captures/`). The folder ignores itself, so git
+config, `.git/`, and tracked files stay untouched. Before creating
+anything there:
 
 ```bash
-exclude="$(git rev-parse --git-common-dir)/info/exclude"
-grep -qxF '.autopilot/' "$exclude" || echo '.autopilot/' >> "$exclude"
+mkdir -p .autopilot/captures
+[ -f .autopilot/.gitignore ] || printf '*\n' > .autopilot/.gitignore
 ```
 
 Never write evidence anywhere else in the repo (not `captures/`,
-`test-results/`, `screenshots/`, the repo root). Tool output that lands
-elsewhere by default (Playwright `test-results/`, `playwright-report/`)
-must already be gitignored; if it isn't, add it to the same exclude file.
+`test-results/`, `screenshots/`, the repo root). Point tool output that
+lands elsewhere by default into `.autopilot/` too (Playwright
+`--output .autopilot/test-results`, and its HTML reporter's
+`PLAYWRIGHT_HTML_REPORT=.autopilot/playwright-report`), unless the repo
+already gitignores it.
+
+## Secrets
+
+Evidence must never put a credential in front of you or a reviewer.
+
+- Copy gitignored env files (e.g. `.env.local`) with `cp`; never print,
+  read, or summarize them.
+- Let the local server read its own credentials from its env. Don't put
+  tokens, cookies, or API keys on a command line you write.
+- Record request/response transcripts through a filter, so secrets are
+  gone before you read the output. Save the result straight to the file:
+
+  ```bash
+  curl -sS -i <url> 2>&1 \
+    | sed -E 's/^((authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-auth-token)[^:]*):.*/\1: [redacted]/I' \
+    | sed -E 's/("[^"]*(token|secret|password|api_?key|session)[^"]*"[[:space:]]*:[[:space:]]*)"[^"]*"/\1"[redacted]"/Ig' \
+    > .autopilot/captures/api-after.txt
+  ```
+
+- If a request needs a credential you would have to read or type, don't
+  make it: record a **Verification gap** and cover the path with a test.
+- Before using a transcript, check it for anything token-shaped the
+  filter missed (long random strings, JWTs, `sk_…`, `ghp_…`). If you find
+  one, delete the file and record the gap instead.
 
 Use whitespace-free names that pair up: `desktop-before.png` /
 `desktop-after.png`, `mobile-before.png`, `flow-before.mp4`,
@@ -91,13 +118,19 @@ so never assume a port belongs to this branch.
 - **Change not written yet** (e.g. autopilot): capture now, in the
   current checkout.
 - **Change already on the branch or in the working tree**: don't stash,
-  reset, or switch branches. Make a throwaway worktree of the base:
-  `git worktree add --detach "$TMPDIR/before-<repo>" origin/<base>`,
-  install dependencies with the lockfile, copy the gitignored local files
-  the app needs (e.g. `.env.local`; copy, never symlink), run the app
-  there on a free port, capture, then stop it and `git worktree remove`
-  it. If production shows the base behavior and is reachable, it can be
-  "before" instead; say so.
+  reset, switch branches, or add worktrees. Export a plain copy of the
+  base to a temp folder, which changes nothing in the repo:
+
+  ```bash
+  before="$(mktemp -d "${TMPDIR:-/tmp}/before-XXXXXX")"
+  git archive origin/<base> | tar -x -C "$before"
+  ```
+
+  Install dependencies there with the lockfile, copy the gitignored local
+  files the app needs (see "Secrets"; copy, never symlink), run the app on
+  a free port, capture into this checkout's `.autopilot/captures/`, then
+  stop it and delete the temp folder. If production shows the base
+  behavior and is reachable, it can be "before" instead; say so.
 
 What to capture:
 
