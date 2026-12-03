@@ -64,7 +64,8 @@ caller already has its verdict. The gate needs one of:
 
 - verdict **applied automatically**,
 - verdict **run before merge**, and the user confirmed it's applied
-  (verified read-only when possible),
+  (verified read-only when possible), or `night-shift` applied it under
+  the user's intake approval and verified it read-only,
 - verdict **run after merge**, and the user said to merge now.
 
 Otherwise ask the user with the harness's question tool

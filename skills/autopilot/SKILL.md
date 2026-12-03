@@ -586,6 +586,9 @@ Filing is within this skill's grant: don't ask before filing.
 
 ## Asking the user
 
+When `night-shift` runs this skill, its **Night rules** replace this
+section: never ask; decide or park instead.
+
 A question in a normal message goes unseen, and the thread looks done. To
 ask something, use the harness's question tool so the thread shows it is
 waiting: `AskUserQuestion` in Claude Code, `request_user_input` in Codex,
