@@ -130,6 +130,13 @@ Ask when it applies:
   tool takes up to four per call.
 - Testing methods, when a project rule says to ask first (`autopilot`
   "Testing methods"). The answer covers every item tonight.
+- **Migrations**, when the repo has migrations or any item may need a
+  schema change: leave PRs with migrations open for the user / apply
+  the safe ones and merge (see "Migrations"). Recommend applying only
+  when the scan found an apply command and a read-only way to check
+  production; otherwise recommend leaving them open. Name the apply
+  command and the target database in the question, so the user approves
+  exactly that.
 - Pre-flight gaps: base CI red, a missing tool or skill, a session
   whose permission mode will prompt for tool approvals (a prompt at 3am
   stalls the whole night; ask the user to confirm the session runs in a
@@ -170,6 +177,11 @@ Brief each item with:
   (sol-loop's reviewer, safe-merge's merge-risk subagent)."
 - "Delegated children can't watch PRs: wait for CI with babysit-pr's
   `scripts/pr-wait`, run with Monitor."
+- "If the PR has migrations, stop before the merge: run `safe-merge` for
+  the assessment only (as with `no merge`), and report the
+  `check-migrations` verdict and every failing gate item. Never apply a
+  migration yourself." The orchestrator handles the rest (see
+  "Migrations").
 - "End with: PR URL, head SHA, merged or not, outcome (merged / open /
   parked), the decision ledger, the park reason and question if parked,
   follow-ups filed."
@@ -220,9 +232,8 @@ or doing something no one has approved:
 - Something must come from the user: copy they didn't give, designs,
   credentials, API keys, accounts, access. Never ship placeholders or
   invented values as if they were real.
-- A one-way door: deleting data, migrations (never apply them, and don't
-  merge them at night even when they apply automatically: nobody is
-  awake if the apply fails; leave the PR open with `check-migrations`'
+- A one-way door: deleting data, migrations the "Migrations" section
+  doesn't let you apply (leave the PR open with `check-migrations`'
   verdict and exact command), published APIs, emails or webhooks to real
   users, changes outside the repo.
 - `autopilot`'s own hand-offs: the merge gate can't pass after 3 fix
@@ -236,6 +247,67 @@ open and unmerged is fine), comment the question on its Linear issue so
 it stands alone (what blocks it, the options, your recommendation, the
 PR link), and record it for the report. Items that depend on it wait or
 stack (step 2). Then move on: one parked item never stops the night.
+
+## Migrations
+
+By default, a PR with migrations is parked: left open with
+`check-migrations`' verdict and the exact command, and nothing is
+applied, even when something would apply it automatically on merge
+(nobody is awake if that apply fails).
+
+When the user chose **apply the safe ones and merge** at intake, the
+orchestrator (never an item's child) may apply a PR's migrations to
+production and merge it, one PR at a time, when **every** condition
+holds. Otherwise park it as above.
+
+- **Verdict:** `check-migrations` says *applied automatically* or *run
+  before merge*. *Run after merge* and *not safe in either order* are
+  parked (autopilot may first restructure into expand / contract; the
+  expand PR can then qualify).
+- **Additive only:** new tables, nullable columns or columns with a
+  default, indexes built without a long lock (`CONCURRENTLY` on large
+  tables), new functions or views. No drops, renames, type changes, new
+  `NOT NULL` without a default, data updates, backfills or deletes, and
+  no RLS, grant, or policy change that widens access.
+- **Rollback:** a down migration or a written rollback that loses no
+  data.
+- **The approved route:** the apply command and target database the user
+  approved at intake (project config's command, or the platform's tool
+  with that same project). Never guess the target, and never use a
+  different one.
+- **Production is checkable:** a read-only way to see applied
+  migrations and the schema (`check-migrations` step 3), and nothing
+  from other PRs still pending ahead of this one.
+- **Everything else passes:** CI, the Preview, late reviews, sol-loop,
+  and `safe-merge`'s assessment, with migrations as the only failing
+  gate item. Apply last, so a schema never lands for a PR that then
+  can't merge.
+
+Then:
+
+1. When the platform offers a cheap restore point (a Neon snapshot or
+   branch, a Supabase backup), take one and record it.
+2. **Run before merge:** apply with the approved command, save the full
+   output in the item's `.autopilot/`, and verify read-only that
+   production now has the migration and the expected schema. Then run
+   `safe-merge` to merge, passing the verdict as "run before merge,
+   applied by night-shift under the user's intake approval, verified
+   read-only". If the merge then doesn't happen, leave the migration in
+   place (it is additive, so the old code still works), park the PR, and
+   put it first in the report.
+3. **Applied automatically:** run `safe-merge` to merge, then confirm
+   the apply ran and succeeded (`check-migrations` step 7).
+4. Run `vercel-watch` in Production mode, as `autopilot` step 10b would.
+   Never revert a PR with a migration: a regression is parked and goes
+   first in the report.
+
+**If an apply fails**, or the read-only check doesn't show it: don't
+retry, don't run a rollback, and don't merge. Park the PR with the
+output, apply no more migrations tonight (park every later PR that has
+them), and put it first in the report.
+
+Record each applied migration in the state file and the PR (**Migrations**:
+when, the command, the verification, the restore point).
 
 ## 5. Decision reviews
 
@@ -265,10 +337,12 @@ a comment on the parent issue (or the night's Linear document), and as
 your final message. Most important first:
 
 1. **Needs you:** each parked item with its question and the Linear
-   link, then migrations waiting to be applied (files, verdict, exact
-   command), then PRs left open for a human and why.
-2. **Merged:** each PR with its link, production status after the
-   merge, and any revert.
+   link, then any failed migration apply, then migrations waiting to be
+   applied (files, verdict, exact command), then PRs left open for a
+   human and why.
+2. **Merged:** migrations applied tonight first (files, when, command,
+   verification, restore point), then each PR with its link, production
+   status after the merge, and any revert.
 3. **Decisions to review:** links to the review issues, with one line
    per decision that shipped.
 4. **Open PRs:** state, risk level, what a reviewer should look at.
@@ -288,17 +362,24 @@ Everything `autopilot` may change for each item, plus:
 
 - **Linear:** new sub-issues from a split (step 2 / Night rules), the
   plan comment or night document, park comments, and review issues.
+- **The production database schema:** only with the intake opt-in, only
+  additive migrations, only through the approved command, and only as
+  "Migrations" describes. Plus a restore point when the platform offers
+  one.
 
-Nothing else. The intake answers never widen `autopilot`'s grant: no
-applied migrations, no production writes, no changes to repo or CI
-settings, no closing other people's PRs.
+Nothing else. Apart from that migration opt-in, the intake answers never
+widen `autopilot`'s grant: no other production writes, no changes to
+repo or CI settings, no closing other people's PRs.
 
 ## Never
 
 - Ask a question after intake, or end a turn waiting for an answer.
 - Invent requirements, copy, credentials, or data to keep going.
 - Merge what `safe-merge` won't, or merge with `no merge` / `draft`.
-- Apply a migration, or merge a PR that has one.
+- Apply a migration, or merge a PR that has one, outside "Migrations":
+  without the intake opt-in, from an item's child, or one that isn't
+  additive.
+- Run a rollback or down migration, or touch production data.
 - Run two items that touch the same files at the same time.
 - Leave a decision the user didn't make without a review issue or an
   entry under the PR's **Assumptions**.
