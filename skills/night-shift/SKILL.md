@@ -75,6 +75,12 @@ Read everything before asking anything:
    GPT Sol for sol-loop), and the skills `autopilot` needs (README
    "Requirements"). A missing piece found now is a question; found at
    3am it is a lost night.
+5. When the repo's Previews are on demand (`vercel-watch` "On-demand
+   Previews"): check `vercel whoami`, count the team's deployments in
+   the last 24 hours, and estimate how many tonight's items need (one
+   per item per project it visibly changes). If the budget can't cover
+   them, say so at intake; items past the budget still run, with the
+   Preview skipped.
 
 ## 2. Plan
 
@@ -345,7 +351,8 @@ your final message. Most important first:
    status after the merge, and any revert.
 3. **Decisions to review:** links to the review issues, with one line
    per decision that shipped.
-4. **Open PRs:** state, risk level, what a reviewer should look at.
+4. **Open PRs:** state, risk level, what a reviewer should look at, and
+   the Preview URL, or why there is none (no visible change, budget).
 5. **Follow-ups filed**, and those not filed with the reason.
 6. **Not started:** items left, and why (stop time, dependency, circuit
    breaker).

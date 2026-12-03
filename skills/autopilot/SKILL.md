@@ -98,7 +98,9 @@ server command and URL, whether test methods need asking first (see
 "Testing methods"), test/lint/typecheck commands, E2E command, iOS
 scheme and simulator, base branch, merge method, paths that must never
 auto-merge, extra merge rules, Vercel Preview check depth (`full`,
-`read-only`, or `skip`), production URLs and monitoring, and migrations
+`read-only`, or `skip`), whether Previews are built by Git or on demand
+(`git` / `on-demand`, see `vercel-watch`), the daily deployment budget,
+production URLs and monitoring, and migrations
 (migration paths, the command the user runs to apply them, and a
 read-only way to see which ones production has applied). Project config
 wins over this file. When absent, infer from `package.json` scripts,
@@ -389,7 +391,12 @@ to "In Review".
 
 Run the `vercel-watch` skill in Preview mode on the PR, with the issue's
 (or task's) acceptance criteria and the pages it touches. If it skips
-(no Vercel Preview, or depth `skip`), say so in the PR.
+(no Vercel Preview, depth `skip`, or an on-demand Preview it didn't
+deploy), say so in the PR with its reason.
+
+- With on-demand Previews, vercel-watch deploys only the projects the PR
+  visibly changes, once per head SHA, within the daily budget. Run this
+  step after CI is green, so a failing commit never costs a deployment.
 
 - A failed Preview build is a CI failure (step 8).
 - A real failure blocks merge: fix, push, and redo CI and this step
