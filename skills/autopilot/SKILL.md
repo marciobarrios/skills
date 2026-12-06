@@ -307,10 +307,36 @@ override its defaults:
 - **Model: always use the latest GPT Sol** offered by
   `orchestrator_capabilities` (sol-loop's default). Don't pin an older
   version. Record which one ran in the ledger.
+- **Fallback: Gemini Hydrogen, only when Sol's quota is spent.** If a
+  round's Sol delegate fails on a usage limit (quota, rate limit, "usage
+  limit reached", plan cap), re-run that same round on the latest Gemini
+  Hydrogen offered by the `antigravity` provider in
+  `orchestrator_capabilities` (e.g. `gemini-4-hydrogen`), with
+  `thought_level: high` in `target.options`. Same brief, same diff; the
+  round count carries on, it doesn't reset. Stay on Hydrogen for the rest
+  of this run's rounds; don't switch back mid-loop. Any other Sol failure
+  (provider disabled, crash, timeout) is not a quota hit: treat it as
+  "Sol can't be reached" below. If Hydrogen is also unavailable or out of
+  quota, that is "Sol can't be reached" too. Record the switch in the
+  ledger (round, model, the error that triggered it). This fallback is
+  the user's standing approval to switch providers for the review.
 - **Effort: high.** Pin it on every round's `delegate_task`
-  (`target.options`), or the native route's equivalent. If the route
+  (`target.options`: `reasoningEffort` for Sol, `thought_level` for
+  Hydrogen), or the native route's equivalent. If the route
   can't set effort, say so in the ledger and leave `on high` out of the
   review line.
+- **Low quota: drop to medium.** Before each round, check the reviewer
+  model's remaining quota where the route reports it (the delegate's
+  result or status, or the provider's usage readout, e.g. Codex's
+  rate-limit `used_percent`). When several windows are reported, use the
+  one with the least left. If less than 25% remains, pin effort
+  `medium` for that round instead of `high`, so the loop can finish
+  before the quota runs out. Check again each round; it applies to Sol
+  and to the Hydrogen fallback alike. With no reading available, stay
+  on `high` and note "quota unknown" in the ledger. Record each round's
+  effort and the quota reading behind it, and when any round ran on
+  medium, say so in the review line (`on high, round 3 on medium: Sol
+  quota at 18%`).
 - Sol runs as a separate delegated reviewer (sol-loop's `delegate_task`
   route in T3; its native route elsewhere). It sees only the brief and
   the diff. You answer findings and make the fixes yourself.
@@ -340,7 +366,9 @@ Pass it the autopilot-only parts:
   reviewers and the merge-risk subagent know what was asked.
 - **Review line:** `Reviewed with sol-loop: <N> rounds with <model> on high. Sol
   verdict: <verdict>`, plus **Review findings open** when step 6b left
-  any.
+  any. When the Hydrogen fallback ran, name both models and the round
+  that switched (`<n> rounds: 1–2 with <sol model>, 3 with <hydrogen
+  model> after Sol's quota ran out`) and say `Reviewer verdict`.
 - **Sections** from this run: Evidence and Verification (steps 6 and 8b),
   the flow diagrams as the Summary visual (when a flow row applied),
   Migrations (step 9b), Verification gaps,
@@ -531,7 +559,7 @@ End with a short report to the user:
   if not. Never let this get buried lower in the report.
 - Merge-risk level and, if not merged, the specific reason(s) and what a
   human should look at.
-- sol-loop rounds and outcome; verification run, evidence attached, any
+- sol-loop rounds and outcome (and the Hydrogen fallback, if it ran); verification run, evidence attached, any
   gaps or assumptions.
 - Follow-ups: each filed issue as a link, and each one not filed with
   its reason. Never a follow-up that exists only in this report.
