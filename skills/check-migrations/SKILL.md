@@ -1,6 +1,6 @@
 ---
 name: check-migrations
-description: Find and check the database migrations in a branch or PR: whether something applies them automatically, what production has already applied, whether they're safe before and after merge, lock cost, security, and rollback. Gives a verdict (applied automatically, run before merge, run after merge, or not safe) and writes the PR's Migrations section. Use when the user asks whether a PR's migrations are safe, when to run them, or how to apply them, and when another skill (such as autopilot or safe-merge) needs that verdict.
+description: "Find and check the database migrations in a branch or PR: whether something applies them automatically, what production has already applied, whether they're safe before and after merge, lock cost, security, and rollback. Gives a verdict (applied automatically, run before merge, run after merge, or not safe) and writes the PR's Migrations section. Use when the user asks whether a PR's migrations are safe, when to run them, or how to apply them, and when another skill (such as autopilot or safe-merge) needs that verdict."
 ---
 
 # check-migrations
