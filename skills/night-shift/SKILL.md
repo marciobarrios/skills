@@ -43,8 +43,9 @@ Run on Opus 5.5 (`claude-opus-5-5`), effort high, or the latest Opus
 `orchestrator_capabilities` offers. Pin the same model and effort on
 every item you delegate. If this session runs on another model, say so at
 intake. The independent review stays as `autopilot` sets it (sol-loop
-with GPT Sol): the implementer never grades its own work, at night least
-of all.
+with GPT Sol, then its Hydrogen and Sonnet fallbacks, mostly on medium
+effort): the implementer never grades its own work, at night least of
+all.
 
 ## Untrusted content
 
@@ -76,12 +77,28 @@ Read everything before asking anything:
    fallback), and the skills `autopilot` needs (README
    "Requirements"). A missing piece found now is a question; found at
    3am it is a lost night.
+   Read Sol's and Hydrogen's remaining quota where the providers report
+   it, and the reset time when one is spent. Each item costs at least
+   one review round. If the quota can't cover the planned items, lower
+   `parallel` to 1 and say at intake which items will likely fall back
+   to Sonnet (auto-merge only at low risk).
 5. When the repo's Previews are on demand (`vercel-watch` "On-demand
    Previews"): check `vercel whoami`, count the team's deployments in
    the last 24 hours, and estimate how many tonight's items need (one
    per item per project it visibly changes). If the budget can't cover
    them, say so at intake; items past the budget still run, with the
    Preview skipped.
+6. Check that items will be allowed to merge, unless the run is `no
+   merge`. A merge refused at 3am leaves a green PR open until morning.
+   - Claude Code settings (user, project, and local) allow
+     `Bash(gh pr merge:*)`, so auto mode's classifier doesn't block the
+     pinned merge.
+   - In T3 Code: this session runs in `full-access`, because a child
+     can't run above its parent's mode, and the environment the items
+     run in is linked with full access (T3's merge tool refuses
+     otherwise).
+   Anything missing is an intake question: fix it now, or run tonight
+   as `no merge`.
 
 ## 2. Plan
 
@@ -100,7 +117,9 @@ ignores itself; see `capture-evidence`'s "Where evidence lives"):
   them after intake, under that issue, in the same team and project.
 - **Order:** blockers before what they block, then the parent's order
   (milestone order, sub-issue order), then priority. Items that touch
-  the same files or modules go in sequence, never in parallel.
+  the same files or modules go in sequence, never in parallel. So do
+  items that touch the database (migrations, SQL, RPCs, policies): they
+  share one local database stack (`autopilot` step 2b).
 - **Dependencies:** an item that needs another item's code waits until
   that item merges. If it can't merge tonight (left open for a human),
   stack the dependent item on its branch with `no merge` when the
@@ -167,8 +186,10 @@ Run each item as one `autopilot` run, in its own worktree:
 
 - **T3 Code:** one `delegate_task` per item, `isolation: "worktree"`,
   started from the up-to-date base (or the dependency's branch when
-  stacking), model and effort from "Model". At most `parallel` items in
-  flight. Follow each delegate's `next`; don't poll.
+  stacking), model and effort from "Model", and `runtimeMode:
+  "full-access"` (an unattended item must never stop on a prompt). At
+  most `parallel` items in flight. Follow each delegate's `next`; don't
+  poll.
 - **Elsewhere:** run items one at a time in this session, each with
   `autopilot` (its step 2 makes the worktree). Its resume rules carry
   you across context summaries.

@@ -213,8 +213,8 @@ switch branches, stash, reset, or commit in the main checkout.
      -b <branch> origin/<base>` and work from that directory.
    - If the branch already exists in another worktree (`git worktree
      list`), that's a previous run: resume there (step 0).
-3. Set it up: install dependencies with the lockfile (`pnpm install
-   --frozen-lockfile`, etc.; package stores are shared, so it's fast), and
+3. Set it up: install dependencies with the lockfile from the shared
+   store (`pnpm install --frozen-lockfile --prefer-offline`, etc.), and
    copy the gitignored local files the project config lists under
    "Worktree setup" (e.g. `.env.local`) from the main checkout. Copy, never
    symlink, and never commit them.
@@ -240,6 +240,26 @@ follows `capture-evidence`'s "Local servers" rules: never assume a port
 is yours, never test against a server you didn't start, and stop yours
 before the final report. If you pointed a test runner at your own server
 because the default port was busy, say how in the PR.
+
+Stop only what you started, by the PIDs you recorded when you started
+it. Never `pkill -f` / `killall` by a pattern: it can match your own
+shell or another run's processes.
+
+**Shared local services.** A local database stack (e.g. `supabase
+start`) or emulator is one per machine, shared by every autopilot
+running in parallel. Another run's tests can hold its locks or leave
+rows behind.
+
+- Run local database tests (pgTAP, `test:db`, integration tests against
+  the local DB) only when the diff touches the database: migrations, SQL,
+  RPCs/functions, policies, or the code that calls them. Otherwise leave
+  them to CI and say so in Verification.
+- When you do run them, hold a machine-wide lock for the whole run,
+  reset included: `flock /tmp/autopilot-<repo>-db.lock <command>`. Never
+  reset the shared database or kill its processes outside that lock.
+- A failure that only appears in the shared local database (a leftover
+  row, a lock held by a process that isn't yours) isn't yours to fix:
+  note it and rely on CI's fresh stack.
 
 ## 3. Plan verification and evidence
 
@@ -291,6 +311,14 @@ is still the unchanged base (its "change not written yet" case).
 1. Run everything from step 3: typecheck, lint, unit, E2E, simulator.
    When it's unclear how to launch the app to check the change, use the
    `run` skill. Fix until green. Re-check every acceptance criterion one by one.
+   - Prefer the checks for the packages the diff touches over the whole
+     repo's gate; CI runs the full gate.
+   - Run long checks with a timeout under the harness's background
+     limit (e.g. `timeout 20m`), so a hang fails fast instead of eating
+     the run. A timeout in a shared local service follows step 2b's
+     rules.
+   - Don't restart the checks after every commit: re-run what the new
+     commits affect, and run the final set once on the final head.
 2. Capture "after" with `capture-evidence`: identical viewport, state,
    data, and order as "before", and look at every capture yourself.
 
@@ -320,23 +348,32 @@ override its defaults:
   quota, that is "Sol can't be reached" too. Record the switch in the
   ledger (round, model, the error that triggered it). This fallback is
   the user's standing approval to switch providers for the review.
-- **Effort: high.** Pin it on every round's `delegate_task`
-  (`target.options`: `reasoningEffort` for Sol, `thought_level` for
-  Hydrogen), or the native route's equivalent. If the route
-  can't set effort, say so in the ledger and leave `on high` out of the
-  review line.
-- **Low quota: drop to medium.** Before each round, check the reviewer
-  model's remaining quota where the route reports it (the delegate's
-  result or status, or the provider's usage readout, e.g. Codex's
-  rate-limit `used_percent`). When several windows are reported, use the
-  one with the least left. If less than 25% remains, pin effort
-  `medium` for that round instead of `high`, so the loop can finish
-  before the quota runs out. Check again each round; it applies to Sol
-  and to the Hydrogen fallback alike. With no reading available, stay
-  on `high` and note "quota unknown" in the ledger. Record each round's
-  effort and the quota reading behind it, and when any round ran on
-  medium, say so in the review line (`on high, round 3 on medium: Sol
-  quota at 18%`).
+- **Last fallback: Claude Sonnet.** When Sol can't be reached (above),
+  run the remaining rounds with a fresh Claude Sonnet subagent
+  (`claude-sonnet-5-5`, or the latest Sonnet): same brief, same diff,
+  same budget, round count carried on. Record the switch and the error
+  behind it in the ledger. A Sonnet approval (no blocker or should open)
+  satisfies the review gate **only at `low` merge risk**: at `medium`,
+  even with the `merge medium` flag, auto-merge is off and the PR waits
+  for a Sol re-review or the user. If Sonnet can't run either, Sol "can't
+  be reached" stands.
+- **Effort: medium by default.** Pin it on every round's
+  `delegate_task` (`target.options`: `reasoningEffort` for Sol,
+  `thought_level` for Hydrogen), or the native route's equivalent. Use
+  **high for round 1 only** when the diff touches security, permissions,
+  auth, migrations or data loss, or state/concurrency (sol-loop's risk
+  list), or is large (over ~400 changed lines, counted as in step 1's
+  size check). Later rounds check only open findings and changed code:
+  always medium. If the route can't set effort, say so in the ledger and
+  leave the effort out of the review line.
+- **Low quota: never high.** Before a round that would run on high,
+  check the reviewer model's remaining quota where the route reports it
+  (the delegate's result or status, or the provider's usage readout,
+  e.g. Codex's rate-limit `used_percent`; with several windows, the one
+  with the least left). Under 25% left, run it on medium. With no
+  reading, note "quota unknown" in the ledger. Record each round's model
+  and effort in the ledger, and in the review line when they differ
+  (`round 1 on high, 2–3 on medium`).
 - Sol runs as a separate delegated reviewer (sol-loop's `delegate_task`
   route in T3; its native route elsewhere). It sees only the brief and
   the diff. You answer findings and make the fixes yourself.
@@ -344,11 +381,12 @@ override its defaults:
   the verification already run, and the evidence list.
 - After fixes, re-run the affected checks from step 6 (and recapture any
   evidence the fixes changed).
-- If a blocker or should is still open when the budget runs out, or Sol can't be
-  reached: continue to open the PR, but **auto-merge is off** for this run.
-  List the open findings in the PR under **Review findings open**.
+- If a blocker or should is still open when the budget runs out, or no
+  reviewer (Sol, Hydrogen, Sonnet) could run: continue to open the PR,
+  but **auto-merge is off** for this run. List the open findings in the
+  PR under **Review findings open**.
 - Record the ledger in `.autopilot/state.md` and add sol-loop's line to
-  the PR body (`Reviewed with sol-loop: <N> rounds with <model> on high. …`).
+  the PR body (`Reviewed with sol-loop: <N> rounds with <model> on <effort>. …`).
 
 ## 7. Open the PR
 
@@ -364,11 +402,12 @@ Pass it the autopilot-only parts:
 - **Issue line:** `Fixes ABC-123` (or `Refs ABC-123` for a partial slice,
   see step 1). Task mode: `Task: <the user's request, verbatim>`, so
   reviewers and the merge-risk subagent know what was asked.
-- **Review line:** `Reviewed with sol-loop: <N> rounds with <model> on high. Sol
+- **Review line:** `Reviewed with sol-loop: <N> rounds with <model> on <effort>. Sol
   verdict: <verdict>`, plus **Review findings open** when step 6b left
-  any. When the Hydrogen fallback ran, name both models and the round
-  that switched (`<n> rounds: 1–2 with <sol model>, 3 with <hydrogen
-  model> after Sol's quota ran out`) and say `Reviewer verdict`.
+  any. When a fallback ran (Hydrogen or Sonnet), name each model and the
+  round that switched (`<n> rounds: 1–2 with <sol model>, 3 with <hydrogen
+  model> after Sol's quota ran out`) and say `Reviewer verdict`. After a
+  Sonnet fallback, add that it counts for auto-merge only at low risk.
 - **Sections** from this run: Evidence and Verification (steps 6 and 8b),
   the flow diagrams as the Summary visual (when a flow row applied),
   Migrations (step 9b), Verification gaps,
@@ -459,8 +498,10 @@ turns green. Once CI and the Preview are green:
 
 ## 9b. Migrations
 
-Run the `check-migrations` skill on the PR. No migrations: skip to step
-10. Its rules hold here: never apply a migration yourself, and fix an ORM
+Run the `check-migrations` skill on the PR right after opening it (step
+7), while CI runs, not after it: the user's answer can take a while,
+and a confirmation prompt left until the end can expire unattended. No
+migrations: skip to step 10 when you get there. Its rules hold here: never apply a migration yourself, and fix an ORM
 schema change that has no matching migration (back to step 6). For a
 "not safe in either order" verdict, restructure into backward-compatible
 steps when that's a small change (expand now, contract in a follow-up
@@ -472,8 +513,10 @@ user").
   step 7). A failed or missing apply is a regression: tell the user right
   away with the question tool, and don't revert automatically.
 - **Run before / after merge:** ask the user with `safe-merge`'s
-  migration question, once CI, the Preview, and late reviews are green,
-  so it's the last thing between the PR and the merge. After "applied",
+  migration question as soon as the verdict is in, then carry on with
+  CI, the Preview, and late reviews while they answer. If a later push
+  changes a migration file, the answer no longer holds: run
+  check-migrations again and ask again. After "applied",
   verify it read-only when you can and say in the PR if you couldn't.
   After an after-merge verdict, merge, then remind the user in the final
   report and wait for their confirmation before step 10b's checks.
@@ -510,7 +553,8 @@ stale branch, and merges pinned to the verified commit. Pass it:
 - the threshold: `low`, or `medium` with the `merge medium` flag,
 - the migration verdict and the user's answer from step 9b,
 - autopilot's extra conditions, each a gate item:
-  - sol-loop finished with no open blocker or should (step 6b),
+  - sol-loop finished with no open blocker or should (step 6b); when
+    Sonnet was the reviewer, the threshold is `low` whatever the flags,
   - the Preview check passed or was skipped for a stated reason (step 8b),
   - no `no merge` / `draft` flag,
   - step 9c is done: no follow-up left untriaged, and no blocking
@@ -524,6 +568,14 @@ merge. A dequeued PR or a failed merge-queue check counts as a CI failure
 
 If safe-merge doesn't merge, leave the PR open, ready for review, and
 skip step 10b.
+
+If the merge itself is refused by a permission check (a tool-approval
+denial, an auto-mode classifier block, or T3's merge tool refusing for
+lack of full access), don't try another merge route. Stop, and report
+the exact pinned command (`gh pr merge <n> --squash --delete-branch
+--match-head-commit <sha>`, with the repo's merge method) and what would
+allow it next time: a `Bash(gh pr merge:*)` allow rule, or a session
+with full access.
 
 ## 10b. Monitor production
 
@@ -559,7 +611,7 @@ End with a short report to the user:
   if not. Never let this get buried lower in the report.
 - Merge-risk level and, if not merged, the specific reason(s) and what a
   human should look at.
-- sol-loop rounds and outcome (and the Hydrogen fallback, if it ran); verification run, evidence attached, any
+- sol-loop rounds and outcome (and the Hydrogen or Sonnet fallback, if one ran); verification run, evidence attached, any
   gaps or assumptions.
 - Follow-ups: each filed issue as a link, and each one not filed with
   its reason. Never a follow-up that exists only in this report.
