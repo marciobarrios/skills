@@ -1,17 +1,21 @@
 ---
 name: check-migrations
-description: "Find and check the database migrations in a branch or PR: whether something applies them automatically, what production has already applied, whether they're safe before and after merge, lock cost, security, and rollback. Gives a verdict (applied automatically, run before merge, run after merge, or not safe) and writes the PR's Migrations section. Use when the user asks whether a PR's migrations are safe, when to run them, or how to apply them, and when another skill (such as autopilot or safe-merge) needs that verdict."
+description: "Find and check the database migrations in a branch or PR: whether something applies them automatically, what production has already applied, whether they're safe before and after merge, lock cost, security, and rollback. Gives a verdict (applied automatically, run before merge, run after merge, or not safe) and whether a run-before-merge migration is safe to apply without asking and writes the PR's Migrations section. Use when the user asks whether a PR's migrations are safe, when to run them, or how to apply them, and when another skill (such as autopilot or safe-merge) needs that verdict."
 ---
 
 # check-migrations
 
-Migrations are easy to miss in a PR, and the user usually applies them by
-hand, **before** merging. Never apply a migration to production or any
-shared database yourself. Your job is to find them, check them, and make
-sure the user can't miss them.
+Migrations are easy to miss in a PR, and someone has to apply them,
+usually **before** merging. Your job is to find them, check them, and
+make sure the user can't miss them. This skill itself only reads: it
+never applies a migration to production or any shared database. A
+caller (`autopilot`, `night-shift`) may apply one that step 5 marks
+**safe to apply**, through the project's apply route, and tells the user
+afterwards instead of asking first.
 
-Project config may set the migration paths, the command the user runs to
-apply them, and a read-only way to see which ones production has applied:
+Project config may set the migration paths, the apply route (the command
+or tool that applies them, and the target database), and a read-only way
+to see which ones production has applied:
 `AUTOPILOT.md` at the repo root, or an `## Autopilot` section in
 `AGENTS.md` / `CLAUDE.md`. It wins over the defaults below.
 
@@ -93,14 +97,39 @@ One of:
   now, contract in a follow-up). Make that change only when the branch is
   yours to change and it's small; otherwise ask the user.
 
+For a **run before merge** verdict, also say whether it's **safe to
+apply** without asking the user. It is only when **all** of these hold;
+otherwise the user decides:
+
+- **Additive only:** new tables, nullable columns or columns with a
+  default, indexes built without a long lock (`CONCURRENTLY` on large
+  tables), comments, new functions or views. No drops, renames, type
+  changes, new `NOT NULL` without a default, data updates, backfills or
+  deletes, and no change to existing functions.
+- **No wider access:** no RLS, grant, or policy change that widens access
+  to existing data, and no new `security definer` function. New tables
+  have RLS enabled (when the platform uses it) with policies no wider
+  than the issue needs.
+- **Tested:** CI ran the migration from scratch and its tests pass.
+- **Rollback:** a down migration or a written rollback that loses no
+  data.
+- **A known route:** project config names the apply route and the target
+  database, or the user approved one for this run. Never guess either.
+- **Production is checkable:** a read-only way to see applied migrations
+  and the schema (step 3), and nothing from other PRs still pending
+  ahead of this one.
+
+Project config can narrow or widen this list; it wins.
+
 ## 6. Write it down
 
-Under a **Migrations** heading (in the PR body when there's a PR; keep
-everything else in the body, including any `<!-- autopilot:state … -->`
-marker, unchanged):
+Under a **Migrations** heading (in the PR body when there's a PR, edited
+through `open-pr`'s body guard; keep everything else in the body,
+including any `<!-- autopilot:state … -->` marker, unchanged):
 
 - each file, and what it does in one line,
-- the verdict and why,
+- the verdict and why, and for *run before merge* whether it's safe to
+  apply (each failing condition when it isn't),
 - lock and duration risk,
 - rollback,
 - pending migrations from other PRs,
@@ -110,10 +139,10 @@ marker, unchanged):
 Then tell the user the same, putting it first in your message: the files,
 the verdict, and the exact command. Never let migrations get buried.
 
-## 7. After the user applies it
+## 7. After it's applied
 
-When the user says it's applied, verify it read-only with step 3's method
-when you can, and say whether you could. After a merge with an automatic
+When the user says it's applied, or a caller applied it, verify it
+read-only with step 3's method when you can, and say whether you could. After a merge with an automatic
 apply, confirm the apply ran and succeeded (the workflow run or deploy
 logs, plus step 3's check). A failed or missing apply is a regression:
 tell the user right away. Never revert a migration automatically.

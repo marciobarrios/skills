@@ -170,7 +170,24 @@ issue first. Then go to step 2.
    to build first. If the size only becomes clear mid-implementation,
    stop at a coherent slice, open the PR with `Refs ABC-123` instead of
    `Fixes`, and propose the remaining sub-issues.
-8. Move the issue to the team's "In Progress" status and assign it to `me`
+8. **Overlap check.** Other runs and people may be changing the same
+   area. List the open PRs (`gh pr list --state open --json
+   number,title,headRefName,files`) and the issues In Progress in the
+   same Linear project, and compare them with the files, tables,
+   migrations and functions this issue will likely touch. For each
+   overlap:
+   - **Same migration objects** (the same table, function, policy or
+     RPC): build on that PR's branch (a stacked PR whose base is that
+     branch) when this issue needs its change, or wait for it to merge;
+     never write a parallel migration of the same object. If neither
+     fits, ask the user (see "Asking the user").
+   - **Same files only:** carry on, record the overlap in
+     `.autopilot/state.md` and the PR (**Assumptions**), and rebase
+     early when that PR merges first.
+   Do it again right before opening the PR (step 7) and before applying
+   a migration (step 9b): a PR that merged since may change your
+   migration.
+9. Move the issue to the team's "In Progress" status and assign it to `me`
    (check `list_issue_statuses` for the team's real names).
 
 ## 2. Worktree, branch, and evidence folder
@@ -390,6 +407,10 @@ override its defaults:
 
 ## 7. Open the PR
 
+Every later edit of the PR body in this run (evidence, Migrations,
+follow-ups, the state marker) goes through `open-pr`'s body guard
+(its "Editing the body later").
+
 File the PR with the `open-pr` skill. It owns the title, the body
 template, media, diagrams, the pre-push checks (rebase onto the latest
 base, duplicate-PR search, no evidence files in the branch), the
@@ -501,7 +522,8 @@ turns green. Once CI and the Preview are green:
 Run the `check-migrations` skill on the PR right after opening it (step
 7), while CI runs, not after it: the user's answer can take a while,
 and a confirmation prompt left until the end can expire unattended. No
-migrations: skip to step 10 when you get there. Its rules hold here: never apply a migration yourself, and fix an ORM
+migrations: skip to step 10 when you get there. Apply a migration
+yourself only when it's **safe to apply** (below); fix an ORM
 schema change that has no matching migration (back to step 6). For a
 "not safe in either order" verdict, restructure into backward-compatible
 steps when that's a small change (expand now, contract in a follow-up
@@ -512,9 +534,34 @@ user").
   merge, step 10b confirms the apply ran and succeeded (check-migrations
   step 7). A failed or missing apply is a regression: tell the user right
   away with the question tool, and don't revert automatically.
-- **Run before / after merge:** ask the user with `safe-merge`'s
-  migration question as soon as the verdict is in, then carry on with
-  CI, the Preview, and late reviews while they answer. If a later push
+- **Run before merge and safe to apply** (check-migrations step 5):
+  don't ask. Apply it yourself in step 10, after the branch update and
+  right before `safe-merge`, when CI (apart from a check that only
+  reports this PR's migration as unapplied), the Preview, late reviews,
+  sol-loop and the follow-ups are all done and nothing else would stop
+  the merge, so a schema never lands for a PR that then can't merge:
+  1. Confirm the migration file on the PR head is the one CI tested.
+  2. Take a restore point when the platform offers a cheap one (a Neon
+     snapshot or branch, a Supabase backup) and record it.
+  3. Apply it with the project config's route only, unchanged, and save
+     the full output in `.autopilot/`.
+  4. Verify read-only (check-migrations step 7) that production has it
+     and the expected schema; re-run any check that reads production's
+     migrations.
+  5. Write it in the PR's **Migrations** section (when, the route, what
+     you verified, the restore point), set `migrations=applied`, and
+     tell the user in the report: put it first.
+
+  If the apply fails or the check doesn't show it: don't retry, don't
+  edit the SQL, don't run a rollback, and don't merge. Leave the PR open
+  and tell the user right away with the question tool. If the merge
+  then doesn't happen for another reason, leave the migration in place
+  (it's additive, so the code on the base still works) and say in the
+  report that production already has it.
+- **Run before merge but not safe to apply, or run after merge:** ask
+  the user with `safe-merge`'s migration question as soon as the
+  verdict is in, naming each failing safe-to-apply condition, then
+  carry on with CI, the Preview, and late reviews while they answer. If a later push
   changes a migration file, the answer no longer holds: run
   check-migrations again and ask again. After "applied",
   verify it read-only when you can and say in the PR if you couldn't.
@@ -535,13 +582,26 @@ An empty ledger is fine: write "None".
 ## 10. Merge-risk and merge
 
 Before calling the merge step, make sure the PR is up to date with its
-base. If it isn't, update the branch with `gh pr update-branch <n>`
-(adds a merge commit; nothing is overwritten). Only when the repo
-requires linear history, rebase this run's own branch and push it with
-`git push --force-with-lease`. Then go
-back to step 8 (CI, Preview, late reviews). If the update had conflicts
-or changed behaviour, re-run sol-loop on the delta (counts toward its 3
-rounds).
+base. Update it once, right before the merge, after everything else is
+green, not each time the base moves. If it's behind, update the branch
+with `gh pr update-branch <n>` (adds a merge commit; nothing is
+overwritten). Only when the repo requires linear history, rebase this
+run's own branch and push it with `git push --force-with-lease`. Then:
+
+- **Clean update, and the new base commits touch none of the PR's
+  files:** wait for CI on the new head only. Don't redo the Preview,
+  late reviews or sol-loop.
+- **Conflicts, overlapping files, or changed behaviour:** go back to
+  step 8 (CI, Preview, late reviews), and re-run sol-loop on the delta
+  (counts toward its 3 rounds). A changed migration or migration
+  ordering also re-runs check-migrations (step 9b).
+
+If the base moves again while CI runs, update again under the same
+rule; after the third update in a row, report it and leave the PR ready
+rather than looping.
+
+A migration that's safe to apply (step 9b) is applied now, on the
+updated head, before `safe-merge`.
 
 Then run the `safe-merge` skill on the PR. It assesses merge-risk in a
 fresh subagent, rules on bot escalations, applies its gate, refuses a
@@ -551,7 +611,9 @@ stale branch, and merges pinned to the verified commit. Pass it:
   note that there is no Linear issue),
 - the bot escalations from step 9 (links only),
 - the threshold: `low`, or `medium` with the `merge medium` flag,
-- the migration verdict and the user's answer from step 9b,
+- the migration verdict and the user's answer from step 9b, or "run
+  before merge, applied by autopilot as safe to apply, verified
+  read-only",
 - autopilot's extra conditions, each a gate item:
   - sol-loop finished with no open blocker or should (step 6b); when
     Sonnet was the reviewer, the threshold is `low` whatever the flags,
@@ -709,6 +771,9 @@ path: leave the PR open and unmerged, record the question in
 Only these, and each only through the step that guards it:
 
 - **This run's branch and PR:** push, update, comment (steps 7–10).
+- **The production database schema:** only a migration that
+  check-migrations marks safe to apply, only through the project
+  config's apply route, and only as step 9b describes.
 - **The base branch:** one merge of this PR, only through `safe-merge`'s
   gate (step 10), never with the `no merge` / `draft` flag.
 - **A revert of that merge:** only for a regression this PR caused, and

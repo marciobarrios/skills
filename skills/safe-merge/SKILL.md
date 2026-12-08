@@ -64,11 +64,13 @@ caller already has its verdict. The gate needs one of:
 
 - verdict **applied automatically**,
 - verdict **run before merge**, and the user confirmed it's applied
-  (verified read-only when possible), or `night-shift` applied it under
-  the user's intake approval and verified it read-only,
+  (verified read-only when possible), or the caller (`autopilot`,
+  `night-shift`) applied it as **safe to apply** (check-migrations step
+  5) and verified it read-only,
 - verdict **run after merge**, and the user said to merge now.
 
-Otherwise ask the user with the harness's question tool
+Never apply a migration from this skill. Otherwise ask the user with
+the harness's question tool
 (`AskUserQuestion` in Claude Code): the PR link, the files, the verdict
 in plain words, the exact command, and the rollback. Options, recommended
 first: for *before merge*, "I applied it, continue to merge" / "Leave the
@@ -142,7 +144,9 @@ Immediately before merging:
    requires linear history, or the branch belongs to someone else, stop
    and report the PR as out of date. After an update, go back to step 1:
    wait for checks again. If the update had conflicts or changed
-   behaviour, re-run step 3 on the new head.
+   behaviour, re-run step 3 on the new head. A clean update whose new
+   base commits touch none of the PR's files needs only the checks
+   again, not a new assessment.
 
 ## 6. Merge
 
