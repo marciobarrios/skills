@@ -156,13 +156,12 @@ Ask when it applies:
   tool takes up to four per call.
 - Testing methods, when a project rule says to ask first (`autopilot`
   "Testing methods"). The answer covers every item tonight.
-- **Migrations**, when the repo has migrations or any item may need a
-  schema change: leave PRs with migrations open for the user / apply
-  the safe ones and merge (see "Migrations"). Recommend applying only
-  when the scan found an apply command and a read-only way to check
-  production; otherwise recommend leaving them open. Name the apply
-  command and the target database in the question, so the user approves
-  exactly that.
+- **Migrations:** don't ask. Migrations that `check-migrations` marks
+  safe to apply are applied and merged (see "Migrations"); the rest are
+  parked. Ask only when the repo has migrations, an item may need a
+  schema change, and project config names no apply route: then the
+  question is whether to park them all or approve a route you name
+  (command and target database).
 - Pre-flight gaps: base CI red, a missing tool or skill, a session
   whose permission mode will prompt for tool approvals (a prompt at 3am
   stalls the whole night; ask the user to confirm the session runs in a
@@ -207,8 +206,9 @@ Brief each item with:
   `scripts/pr-wait`, run with Monitor."
 - "If the PR has migrations, stop before the merge: run `safe-merge` for
   the assessment only (as with `no merge`), and report the
-  `check-migrations` verdict and every failing gate item. Never apply a
-  migration yourself." The orchestrator handles the rest (see
+  `check-migrations` verdict, whether it's safe to apply, and every
+  failing gate item. Don't apply a migration yourself; this replaces
+  autopilot's step 9b apply." The orchestrator handles the rest (see
   "Migrations").
 - "End with: PR URL, head SHA, merged or not, outcome (merged / open /
   parked), the decision ledger, the park reason and question if parked,
@@ -278,34 +278,20 @@ stack (step 2). Then move on: one parked item never stops the night.
 
 ## Migrations
 
-By default, a PR with migrations is parked: left open with
-`check-migrations`' verdict and the exact command, and nothing is
-applied, even when something would apply it automatically on merge
-(nobody is awake if that apply fails).
+The orchestrator (never an item's child) applies a PR's migrations to
+production and merges it, one PR at a time, without asking, when
+**every** condition holds. Otherwise the PR is parked: left open with
+`check-migrations`' verdict and the exact command, and nothing applied.
 
-When the user chose **apply the safe ones and merge** at intake, the
-orchestrator (never an item's child) may apply a PR's migrations to
-production and merge it, one PR at a time, when **every** condition
-holds. Otherwise park it as above.
-
-- **Verdict:** `check-migrations` says *applied automatically* or *run
-  before merge*. *Run after merge* and *not safe in either order* are
-  parked (autopilot may first restructure into expand / contract; the
-  expand PR can then qualify).
-- **Additive only:** new tables, nullable columns or columns with a
-  default, indexes built without a long lock (`CONCURRENTLY` on large
-  tables), new functions or views. No drops, renames, type changes, new
-  `NOT NULL` without a default, data updates, backfills or deletes, and
-  no RLS, grant, or policy change that widens access.
-- **Rollback:** a down migration or a written rollback that loses no
-  data.
-- **The approved route:** the apply command and target database the user
-  approved at intake (project config's command, or the platform's tool
-  with that same project). Never guess the target, and never use a
-  different one.
-- **Production is checkable:** a read-only way to see applied
-  migrations and the schema (`check-migrations` step 3), and nothing
-  from other PRs still pending ahead of this one.
+- **Verdict:** `check-migrations` says *applied automatically*, or *run
+  before merge* and **safe to apply** (its step 5 list: additive only,
+  no wider access, tested, a lossless rollback, a known route,
+  production checkable, nothing pending ahead). *Run after merge* and
+  *not safe in either order* are parked (autopilot may first restructure
+  into expand / contract; the expand PR can then qualify).
+- **The route:** project config's apply route and target database, or
+  the one the user approved at intake. Never guess the target, and never
+  use a different one.
 - **Everything else passes:** CI, the Preview, late reviews, sol-loop,
   and `safe-merge`'s assessment, with migrations as the only failing
   gate item. Apply last, so a schema never lands for a PR that then
@@ -319,7 +305,7 @@ Then:
    output in the item's `.autopilot/`, and verify read-only that
    production now has the migration and the expected schema. Then run
    `safe-merge` to merge, passing the verdict as "run before merge,
-   applied by night-shift under the user's intake approval, verified
+   applied by night-shift as safe to apply, verified
    read-only". If the merge then doesn't happen, leave the migration in
    place (it is additive, so the old code still works), park the PR, and
    put it first in the report.
@@ -391,12 +377,13 @@ Everything `autopilot` may change for each item, plus:
 
 - **Linear:** new sub-issues from a split (step 2 / Night rules), the
   plan comment or night document, park comments, and review issues.
-- **The production database schema:** only with the intake opt-in, only
-  additive migrations, only through the approved command, and only as
+- **The production database schema:** only migrations that
+  `check-migrations` marks safe to apply, only through the project's or
+  the approved route, and only as
   "Migrations" describes. Plus a restore point when the platform offers
   one.
 
-Nothing else. Apart from that migration opt-in, the intake answers never
+Nothing else. Apart from those migrations, the intake answers never
 widen `autopilot`'s grant: no other production writes, no changes to
 repo or CI settings, no closing other people's PRs.
 
@@ -406,8 +393,8 @@ repo or CI settings, no closing other people's PRs.
 - Invent requirements, copy, credentials, or data to keep going.
 - Merge what `safe-merge` won't, or merge with `no merge` / `draft`.
 - Apply a migration, or merge a PR that has one, outside "Migrations":
-  without the intake opt-in, from an item's child, or one that isn't
-  additive.
+  from an item's child, without a known route, or one that
+  `check-migrations` doesn't mark safe to apply.
 - Run a rollback or down migration, or touch production data.
 - Run two items that touch the same files at the same time.
 - Leave a decision the user didn't make without a review issue or an

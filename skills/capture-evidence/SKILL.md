@@ -16,7 +16,7 @@ Classify the change and pick **every** row that applies:
 
 | Change type | Verification (proof it works) | Evidence (proof for reviewers) |
 |---|---|---|
-| Visual web UI | Run the app; check desktop + mobile viewports; light/dark if supported | Before/after screenshots via `agent-browser` |
+| Visual web UI | Run the app; check mobile, desktop and wide-desktop viewports, in light and dark mode when the site supports both | Before/after screenshots via `agent-browser` |
 | Interaction / animation / multi-step UX | E2E test of the interaction when the project has an E2E setup (Playwright, Cypress, Maestro, XCUITest) | Screen recording (before/after when the old behavior exists) |
 | iOS / native app | Build and run on the iOS Simulator; XCTest/XCUITest when present | Simulator screenshots or recording, before/after |
 | Flow / state machine / architecture / data flow | Unit or integration tests over each branch of the flow | Mermaid diagram of the flow (`pretty-mermaid`), before and after |
@@ -136,8 +136,17 @@ What to capture:
 
 - **Web:** with `agent-browser` (load its core instructions with
   `agent-browser skills get core --full`), screenshot the exact screens
-  and states the change touches, at desktop and mobile widths. For a bug,
-  capture it reproducing.
+  and states the change touches, at mobile (390 px) and desktop (1280
+  px) widths. For a bug, capture it reproducing. Also:
+  - **Both color schemes** when the site supports light and dark mode
+    (a `prefers-color-scheme` rule, a theme toggle, or `dark:` classes):
+    capture each, set through the browser's color-scheme emulation,
+    not by editing the page. Name them `desktop-dark-after.png`, etc.
+    Themes, colors, borders, and anything else that styles a surface
+    must look right in both.
+  - **Wide desktop** (1920 px) when the change touches layout, spacing,
+    or text that can wrap: a line that wraps although there's room, or
+    a layout that stretches, only shows up there.
 - **iOS:** in T3 Code, use the device tools (`device_list` →
   `device_open` → its `agent-device` command); elsewhere `xcrun simctl io
   booted screenshot` / `recordVideo`. In a fresh worktree, reuse the
@@ -155,7 +164,12 @@ On the branch, with the identical viewport, state, data, and order as
 "after" diagram with the same node names.
 
 Look at every capture yourself (read the image, watch the recording's
-key frames). If it doesn't clearly show the change, recapture. Never
+key frames). If it doesn't clearly show the change, recapture. Check
+each one for what a reviewer would catch: text that wraps or truncates
+although there's room, a theme or color that ignores the light or dark
+mode, borders or edges that glitch, controls covered by an overlay, and
+anything that differs between the two schemes or widths. Fix it before
+the PR, or record it as a known issue. Never
 publish a capture that shows secrets, tokens, or real user PII.
 
 ## 6. Hand off

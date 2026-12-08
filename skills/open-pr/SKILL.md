@@ -254,6 +254,28 @@ yourself on a regular PR.
 6. If the PR has a Linear issue and the caller isn't handling Linear,
    comment the PR link on the issue.
 
+## 5. Editing the body later
+
+Callers rewrite the body after filing (evidence uploads, the Migrations
+section, state markers, follow-ups). A failed step there can wipe it, so
+every later edit goes through this guard:
+
+1. Before the edit, save the current body: `gh pr view <n> --json body
+   --jq .body > .autopilot/pr-body-<n>.md` (or a scratch file outside
+   the repo).
+2. Build the new body from that file, changing only the sections the
+   step owns. Write it to a file and check it before sending: never
+   send an empty body, and stop if it's under about half the length of
+   the saved one or has lost a `##` section heading or the
+   `<!-- autopilot:state … -->` marker that the saved one had, unless
+   removing them was the point of the edit.
+3. Send it with `gh pr edit <n> --body-file <file>`, then read the body
+   back and compare: if it's empty or shorter than expected, restore it
+   from the saved file at once.
+
+Never pipe a command's output straight into `--body` or `--body-file`:
+if the command fails, the body becomes its empty output.
+
 Don't post a follow-up PR comment unless it serves the request. When a
 comment is needed, use the `leaving-pr-comments` skill. If the user also
 asked to watch or babysit the PR, continue with the `babysit-pr` skill.

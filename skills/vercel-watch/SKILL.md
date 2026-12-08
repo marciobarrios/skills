@@ -27,7 +27,12 @@ production URLs, extra signals to watch, and a production test account.
 It wins over this file.
 
 Use `agent-browser` for every browser step (load its core instructions
-with `agent-browser skills get core --full`). Use the Vercel MCP for
+with `agent-browser skills get core --full`). On Preview deployments,
+hide the Vercel toolbar: it overlays the page and can cover buttons on
+mobile widths, failing taps and spoiling captures. Send the header with
+`--headers '{"x-vercel-skip-toolbar":"1"}'` on the first `open` (it
+stays scoped to that origin), and if the toolbar still shows, say so
+rather than clicking around it. Use the Vercel MCP for
 deployments and logs, with the project and team IDs from
 `.vercel/project.json` when present.
 
