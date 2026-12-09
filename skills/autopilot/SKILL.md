@@ -331,9 +331,10 @@ recapture evidence the fixes changed.
   latest Sonnet). Same brief and diff; the round count carries on across
   switches, and these switches are the user's
   standing approval to change providers. A Sonnet approval satisfies
-  the gate **only at `low` merge risk**, because it's a weaker check
-  than the reviewer the gate was calibrated on; at `medium`, even with
-  `merge medium`, the PR waits for a Sol re-review or the user.
+  the gate **only at `low` merge risk**: it's the same model family as
+  the implementer, so it's more likely to share its blind spots than a
+  reviewer from another provider. At `medium`, even with `merge medium`,
+  the PR waits for a Sol re-review or the user.
 - Record each round's model, effort, and any switch with the error
   behind it in the ledger in `.autopilot/state.md`.
 - A blocker or should still open when the budget runs out, or no
