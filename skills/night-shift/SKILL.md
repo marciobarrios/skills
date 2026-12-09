@@ -42,10 +42,8 @@ Flags after it, in plain words:
 Run on Opus 5.5 (`claude-opus-5-5`), effort high, or the latest Opus
 `orchestrator_capabilities` offers. Pin the same model and effort on
 every item you delegate. If this session runs on another model, say so at
-intake. The independent review stays as `autopilot` sets it (sol-loop
-with GPT Sol, then its Hydrogen and Sonnet fallbacks, mostly on medium
-effort): the implementer never grades its own work, at night least of
-all.
+intake. The independent review stays as `autopilot` step 6b sets it:
+the implementer never grades its own work, at night least of all.
 
 ## Untrusted content
 
@@ -297,31 +295,22 @@ production and merges it, one PR at a time, without asking, when
   gate item. Apply last, so a schema never lands for a PR that then
   can't merge.
 
-Then:
+Then follow `autopilot` step 9b's procedure for its verdict (restore
+point, apply with the approved route, full output in the item's
+`.autopilot/`, read-only verification, the PR's **Migrations** section,
+the state file), with these night differences:
 
-1. When the platform offers a cheap restore point (a Neon snapshot or
-   branch, a Supabase backup), take one and record it.
-2. **Run before merge:** apply with the approved command, save the full
-   output in the item's `.autopilot/`, and verify read-only that
-   production now has the migration and the expected schema. Then run
-   `safe-merge` to merge, passing the verdict as "run before merge,
-   applied by night-shift as safe to apply, verified
-   read-only". If the merge then doesn't happen, leave the migration in
-   place (it is additive, so the old code still works), park the PR, and
-   put it first in the report.
-3. **Applied automatically:** run `safe-merge` to merge, then confirm
-   the apply ran and succeeded (`check-migrations` step 7).
-4. Run `vercel-watch` in Production mode, as `autopilot` step 10b would.
-   Never revert a PR with a migration: a regression is parked and goes
-   first in the report.
-
-**If an apply fails**, or the read-only check doesn't show it: don't
-retry, don't run a rollback, and don't merge. Park the PR with the
-output, apply no more migrations tonight (park every later PR that has
-them), and put it first in the report.
-
-Record each applied migration in the state file and the PR (**Migrations**:
-when, the command, the verification, the restore point).
+- Pass `safe-merge` the verdict as "run before merge, applied by
+  night-shift as safe to apply, verified read-only".
+- If the merge then doesn't happen, the migration stays (it is
+  additive): park the PR and put it first in the report.
+- Run `vercel-watch` in Production mode, as `autopilot` step 10b would,
+  but never revert a PR with a migration: a regression is parked and
+  goes first in the report.
+- **If an apply fails**, or the read-only check doesn't show it: don't
+  retry, roll back, or merge. Park the PR with the output, apply no more
+  migrations tonight (park every later PR that has them), and put it
+  first in the report.
 
 ## 5. Decision reviews
 
