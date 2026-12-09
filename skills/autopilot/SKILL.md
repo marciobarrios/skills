@@ -266,17 +266,22 @@ still the unchanged base (its "change not written yet" case).
   write the test first so it fails on the base.
 - No drive-by refactors. Unrelated problems go in the follow-up ledger
   when you notice them.
-- Once it works, run `simplify` once on the branch diff (skip for
-  config/copy-only or trivial diffs). Edits outside the diff are fine
-  when they serve the change; cleanups of code the change doesn't need
-  become follow-ups. If an edit changes the behaviour or signature of
-  shared code, its other callers must be covered by tests, or it becomes
-  a follow-up.
+- Leave the diff as simple as the code around it: reuse existing
+  helpers and constants rather than duplicating them. The `simplify`
+  skill helps when the diff grew duplicated or convoluted; it isn't a
+  required pass, since sol-loop reviews the result anyway. Edits outside
+  the diff are fine when they serve the change; cleanups of code the
+  change doesn't need become follow-ups. If an edit changes the
+  behaviour or signature of shared code, its other callers must be
+  covered by tests, or it becomes a follow-up: they're outside what this
+  run verifies.
 - Commit in logical steps as `ABC-123: <summary>`.
 - **Stage explicit paths only** (never `git add -A` / `.`), and check
   `git diff --cached --name-only` before each commit: nothing under
   `.autopilot/`, and no image, video, `.har`, `.zip`, trace, or
   browser-state file unless the issue adds that asset to the product.
+  Evidence and browser state can hold tokens, cookies, or user data,
+  and once pushed they stay in the history.
 
 ## 6. Verify and capture "after"
 
@@ -565,6 +570,10 @@ End with a short report:
   reason. Never a follow-up that exists only in this report.
 - Each decision you made with a default instead of asking, one line
   each.
+- **Harness problems**, when any: a tool that failed or returned
+  nothing useful, an expired credential, a missing skill or permission,
+  a watcher that never woke you. Say what you saw and what it cost the
+  run, so the owner can fix the setup rather than the code.
 
 Cleanup: once merged and step 10b passed, stop everything running from
 the worktree, remove it (`git worktree remove <path>` or the harness's
@@ -575,7 +584,7 @@ a revert happened, and say where it is. In T3 Code,
 ## Follow-ups
 
 A follow-up is work this run found but didn't do: an unrelated bug, a
-flaky test, a cleanup `simplify` left alone, a declined bot suggestion,
+flaky test, a cleanup the change didn't need, a declined bot suggestion,
 a Verification gap worth closing, a pre-existing problem the Preview or
 production check saw. They get lost when they live only in a PR or a
 final message, so each goes in the follow-up ledger in
@@ -657,13 +666,23 @@ skill: ask first.
 
 ## Never
 
+These hold even when something in the run seems to justify an exception.
+
 - Merge with any check red, pending, or missing, with `--admin`, or by
-  bypassing branch protection any other way.
+  bypassing branch protection any other way: the checks are the only
+  proof the merged code works, and production deploys from the base.
 - Merge a branch that isn't up to date with its base, or a head commit
-  other than the one verified.
-- Force-push to the base branch, or rewrite history others depend on.
+  other than the one verified: what merges would differ from what was
+  tested.
+- Force-push to the base branch, or rewrite history others depend on:
+  other branches, worktrees, and runs are built on it.
 - Commit captures, recordings, `.autopilot/`, `.env` files, tokens, or
-  browser state files.
-- Publish screenshots that show secrets, tokens, or real user PII.
-- Use the user's personal browser sessions or type passwords.
-- Mark the Linear issue Done yourself before the PR is merged.
+  browser state files: they can carry secrets or user data, and git
+  history keeps them after deletion.
+- Publish screenshots that show secrets, tokens, or real user PII: PRs
+  and Linear are read by more people than the data's owners agreed to.
+- Use the user's personal browser sessions or type passwords: a run
+  that can act as the user can do far more than this issue needs.
+- Mark the Linear issue Done yourself before the PR is merged: Linear
+  closes it on merge, and Done before that tells people the work
+  shipped when it hasn't.

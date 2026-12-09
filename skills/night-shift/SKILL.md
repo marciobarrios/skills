@@ -210,7 +210,7 @@ Brief each item with:
   "Migrations").
 - "End with: PR URL, head SHA, merged or not, outcome (merged / open /
   parked), the decision ledger, the park reason and question if parked,
-  follow-ups filed."
+  follow-ups filed, and harness problems (autopilot step 11)."
 
 After each item: check its result against reality (`gh pr view`, Linear
 status), update the state file and the Linear plan comment, file its
@@ -355,6 +355,12 @@ your final message. Most important first:
    breaker).
 7. **Intake defaults:** any answer you took by default because the
    question tool returned none.
+8. **Harness problems:** from every item and the orchestrator: tools
+   that failed or silently returned nothing, expired credentials,
+   missing skills or permissions, prompts that stalled an item, watchers
+   that never fired. One line each, with which items it affected. Nobody
+   watches the night, so this is the only way the owner learns the setup
+   broke rather than the code.
 
 Then stop everything this run started (servers, watchers), make sure
 every item's worktree was cleaned up or listed in the report, and, in
