@@ -310,27 +310,36 @@ recapture evidence the fixes changed.
 
 - **Budget:** sol-loop's own: 3 rounds, up to 5 only when the change
   touches security, permissions, auth, data loss, or state/concurrency
-  and a blocker or should is still open with evidence. Stop after round 1 if it returns only nits.
+  and a blocker or should is still open with evidence. Stop after round
+  1 if it returns only nits.
+- **The approval must cover what merges.** This is the one code review
+  of the run, so it has to see the final behaviour. Running it before
+  the push catches bugs before they cost CI and Preview time, but fixes
+  can come later (CI, the Preview, review bots, a conflicting branch
+  update). When any of them changes behaviour, run one delta round on
+  that change before the merge, within the same budget. Test-, config-,
+  copy-, or format-only fixes don't need one.
 - **Model:** the latest GPT Sol `orchestrator_capabilities` offers,
   never a pinned older one.
 - **Effort:** medium, pinned on every round (`target.options`:
-  `reasoningEffort` for Sol, `thought_level` for Hydrogen). Round 1 runs on high when
-  the diff touches sol-loop's risk list (security, permissions, auth,
+  `reasoningEffort` for Sol, `thought_level` for Hydrogen). Round 1 runs
+  on high when the diff touches sol-loop's risk list (security, permissions, auth,
   migrations, data loss, state/concurrency) or is over ~400 changed
   lines, unless the reviewer's remaining quota is under 25% (from the
   delegate's result or the provider's usage readout; with several
   windows, the one with least left): a high round burns quota the next
   reviews need. No reading: note "quota unknown" in the ledger. If the
-  route can't set effort at all, note that in the ledger too. Later rounds check
-  only open findings and changed code, so they stay on medium.
+  route can't set effort at all, note that in the ledger too. Later
+  rounds check only open findings and changed code, so they stay on
+  medium.
 - **Fallbacks:** the review must still happen when Sol can't run. On a
   Sol quota, rate-limit, usage-limit, or plan-cap error, continue the
-  same round on the latest
-  Gemini Hydrogen (`antigravity` provider) and stay on it. If Sol fails for any other reason, or Hydrogen can't run
+  same round on the latest Gemini Hydrogen (`antigravity` provider) and
+  stay on it. If Sol fails for any other reason, or Hydrogen can't run
   either, use a fresh Claude Sonnet subagent (`claude-sonnet-5-5` or the
   latest Sonnet). Same brief and diff; the round count carries on across
-  switches, and these switches are the user's
-  standing approval to change providers. A Sonnet approval satisfies
+  switches, and these switches are the user's standing approval to
+  change providers. A Sonnet approval satisfies
   the gate **only at `low` merge risk**: it's the same model family as
   the implementer, so it's more likely to share its blind spots than a
   reviewer from another provider. At `medium`, even with `merge medium`,
@@ -502,7 +511,7 @@ linear history, rebase this run's own branch and `git push
   clean: wait for CI on the new head only; don't redo the Preview, late
   reviews, or sol-loop.
 - Conflicts, overlapping files, or changed behaviour: back to step 8,
-  and re-run sol-loop on the delta (counts toward its rounds). A changed
+  with a sol-loop delta round (step 6b). A changed
   migration or migration order also re-runs check-migrations.
 - The base moves again while CI runs: update again under the same rule;
   after the third update in a row, report it and leave the PR ready
@@ -519,8 +528,9 @@ verified commit. Pass it:
 - the threshold: `low`, or `medium` with `merge medium`,
 - the migration verdict and the user's answer, or "run before merge,
   applied by autopilot as safe to apply, verified read-only",
-- autopilot's gate items: sol-loop finished with no open blocker or
-  should (Sonnet reviewer: threshold `low` whatever the flags); the
+- autopilot's gate items: sol-loop's approval covers the current
+  behaviour diff with no open blocker or should (Sonnet reviewer:
+  threshold `low` whatever the flags); the
   Preview passed or was skipped for a stated reason; no `no merge` /
   `draft` flag; step 9c done with no blocking follow-up waiting on the
   user.
