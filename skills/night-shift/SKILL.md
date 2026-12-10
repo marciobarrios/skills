@@ -71,15 +71,16 @@ Read everything before asking anything:
    nothing can merge tonight; say so at intake.
 4. Pre-flight the tools the night depends on: `gh auth status`, a Linear
    MCP that can write, `orchestrator_capabilities` (Opus 5.5 for items,
-   GPT Sol for sol-loop, and Antigravity's Gemini Hydrogen as its quota
-   fallback), and the skills `autopilot` needs (README
-   "Requirements"). A missing piece found now is a question; found at
-   3am it is a lost night.
-   Read Sol's and Hydrogen's remaining quota where the providers report
-   it, and the reset time when one is spent. Each item costs at least
-   one review round. If the quota can't cover the planned items, lower
-   `parallel` to 1 and say at intake which items will likely fall back
-   to Sonnet (auto-merge only at low risk).
+   GPT Sol for sol-loop's round 1, and Hydrogen, Grok, and Sonnet for
+   later rounds as `autopilot` step 6b lists them), and the skills
+   `autopilot` needs (README "Requirements"). A missing piece found now
+   is a question; found at 3am it is a lost night.
+   Read each reviewer's remaining quota where the providers report it,
+   and the reset time when one is spent. Each item costs one Sol round;
+   later rounds draw on the others, and Grok and Sonnet sit out under
+   25%. If Sol can't cover the planned items, lower `parallel` to 1 and
+   say at intake which items will likely run round 1 on Hydrogen or Grok,
+   or on Sonnet (auto-merge only at low risk).
 5. When the repo's Previews are on demand (`vercel-watch` "On-demand
    Previews"): check `vercel whoami`, count the team's deployments in
    the last 24 hours, and estimate how many tonight's items need (one

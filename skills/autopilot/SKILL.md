@@ -319,10 +319,20 @@ recapture evidence the fixes changed.
   update). When any of them changes behaviour, run one delta round on
   that change before the merge, within the same budget. Test-, config-,
   copy-, or format-only fixes don't need one.
-- **Model:** the latest GPT Sol `orchestrator_capabilities` offers,
-  never a pinned older one.
+- **Model:** Sol's quota is scarce, so it runs round 1 only: the latest
+  GPT Sol `orchestrator_capabilities` offers, never a pinned older one.
+  Later rounds (fix checks and delta rounds) use the first of these
+  that can run, each the latest version offered:
+  1. Gemini Hydrogen (`antigravity` provider).
+  2. Grok (`grok-4.7`, `cursor` provider).
+  3. Claude Sonnet (`claude-sonnet-5-5`), a fresh subagent.
+  Skip Grok and Sonnet when their provider's remaining quota is under
+  25% (read as for effort below): that quota also runs the implementer
+  and other work. With both skipped and Hydrogen unable to run, the
+  round goes back to Sol.
 - **Effort:** medium, pinned on every round (`target.options`:
-  `reasoningEffort` for Sol, `thought_level` for Hydrogen). Round 1 runs
+  `reasoningEffort` for Sol, `thought_level` for Hydrogen, `effort` for
+  Sonnet, `reasoning_effort` for Grok). Round 1 runs
   on high when the diff touches sol-loop's risk list (security, permissions, auth,
   migrations, data loss, state/concurrency) or is over ~400 changed
   lines, unless the reviewer's remaining quota is under 25% (from the
@@ -332,18 +342,18 @@ recapture evidence the fixes changed.
   route can't set effort at all, note that in the ledger too. Later
   rounds check only open findings and changed code, so they stay on
   medium.
-- **Fallbacks:** the review must still happen when Sol can't run. On a
-  Sol quota, rate-limit, usage-limit, or plan-cap error, continue the
-  same round on the latest Gemini Hydrogen (`antigravity` provider) and
-  stay on it. If Sol fails for any other reason, or Hydrogen can't run
-  either, use a fresh Claude Sonnet subagent (`claude-sonnet-5-5` or the
-  latest Sonnet). Same brief and diff; the round count carries on across
+- **Fallbacks:** the review must still happen when Sol can't run. If
+  Sol fails round 1 (quota, rate-limit, usage-limit, plan-cap, or any
+  other error), run round 1 on the later-round list above. A reviewer
+  that errors mid-round hands the same round to the next one on the
+  list. Same brief and diff; the round count carries on across
   switches, and these switches are the user's standing approval to
-  change providers. A Sonnet approval satisfies
+  change providers. When Sonnet ran round 1, its approval satisfies
   the gate **only at `low` merge risk**: it's the same model family as
-  the implementer, so it's more likely to share its blind spots than a
-  reviewer from another provider. At `medium`, even with `merge medium`,
-  the PR waits for a Sol re-review or the user.
+  the implementer, so its first read is more likely to share the
+  implementer's blind spots. At `medium`, even with `merge medium`, the
+  PR waits for a Sol re-review or the user. A Sonnet check of fixes
+  after Sol's or Hydrogen's round 1 counts like any other reviewer.
 - Record each round's model, effort, and any switch with the error
   behind it in the ledger in `.autopilot/state.md`.
 - A blocker or should still open when the budget runs out, or no
@@ -367,10 +377,11 @@ Pass it:
 - **Review line:** `Reviewed with sol-loop: <N> rounds with <model> on
   <effort>. Sol verdict: <verdict>`. Per-round effort when it differed
   (`round 1 on high, 2–3 on medium`); none when the route couldn't set
-  it. After a fallback, name each model and where it switched (`1–2 with
-  <sol model>, 3 with <hydrogen model> after Sol's quota ran out`), say
-  `Reviewer verdict`, and for Sonnet add that it counts for auto-merge
-  only at low risk. Add **Review findings open** when step 6b left any.
+  it. When rounds ran on more than one model, name each and why
+  (`1 with <sol model>, 2–3 with <hydrogen model>`; `1 with <hydrogen
+  model> after Sol's quota ran out`) and say `Reviewer verdict`. When
+  Sonnet ran round 1, add that it counts for auto-merge only at low
+  risk. Add **Review findings open** when step 6b left any.
 - **Sections:** Evidence and Verification (steps 6 and 8b, including
   the test methods used), flow diagrams as the Summary visual when a
   flow row applied, Migrations (step 9b), Verification gaps,
@@ -529,7 +540,7 @@ verified commit. Pass it:
 - the migration verdict and the user's answer, or "run before merge,
   applied by autopilot as safe to apply, verified read-only",
 - autopilot's gate items: sol-loop's approval covers the current
-  behaviour diff with no open blocker or should (Sonnet reviewer:
+  behaviour diff with no open blocker or should (Sonnet ran round 1:
   threshold `low` whatever the flags); the
   Preview passed or was skipped for a stated reason; no `no merge` /
   `draft` flag; step 9c done with no blocking follow-up waiting on the
