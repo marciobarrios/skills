@@ -324,9 +324,9 @@ recapture evidence the fixes changed.
   Later rounds (fix checks and delta rounds) use the first of these
   that can run, each the latest version offered:
   1. Gemini Hydrogen (`antigravity` provider).
-  2. Claude Sonnet (`claude-sonnet-5-5`), a fresh subagent.
-  3. Grok (`grok-4.7`, `cursor` provider).
-  Skip Sonnet and Grok when their provider's remaining quota is under
+  2. Grok (`grok-4.7`, `cursor` provider).
+  3. Claude Sonnet (`claude-sonnet-5-5`), a fresh subagent.
+  Skip Grok and Sonnet when their provider's remaining quota is under
   25% (read as for effort below): that quota also runs the implementer
   and other work. With both skipped and Hydrogen unable to run, the
   round goes back to Sol.
