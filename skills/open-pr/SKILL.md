@@ -181,6 +181,10 @@ evidence and none exists, get it with `capture-evidence`. Look at every
 image before attaching it. With no before → after available, leave the
 section out and say why under **Verification gaps**.
 
+When media is attached after filing, file the body with an
+`<!-- evidence -->` placeholder under `## Evidence`. The upload replaces
+that placeholder in place; never append media to the end of the body.
+
 ### Verification
 
 The checks that ran on this branch, with their result. If nothing has run
@@ -197,7 +201,11 @@ spend their attention.
 - **Door:** **two-way** when reverting the merge fully undoes it;
   **one-way** when it doesn't: destructive or data-changing migrations,
   deleted data, published APIs or packages others now depend on, emails
-  or webhooks sent, external state written. Say why in one line.
+  or webhooks sent, external state written. Say why in one line. Judge
+  it by what the merged behaviour does in production, not only by
+  whether the diff reverts: a feature that permanently deletes, freezes,
+  or snapshots user data, or sends it somewhere, is one-way even when
+  the code reverts cleanly.
 - **Blast radius:** what could break if it's wrong, and for whom: one
   page, a shared component, every logged-in user, API consumers, mobile
   layout, build or deploy. One or two words, then one line on the likely

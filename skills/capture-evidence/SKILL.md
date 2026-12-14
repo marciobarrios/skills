@@ -31,7 +31,10 @@ Classify the change and pick **every** row that applies:
   for this.
 - If a row applies but can't be done (no simulator, the app needs secrets
   you don't have), record it as a **Verification gap** with the reason.
-  Never paper over it.
+  Never paper over it. Before calling a device row impossible, check
+  everywhere it could run: in T3 Code, `device_list` on each linked
+  device host (e.g. a Mac in `t3_environment_links`), and the simulator
+  for each platform the change touches (watchOS, iPadOS, Android).
 - Rank evidence the way `open-pr` does: screenshots or recordings when
   the change is visible; otherwise execution (the test that failed and
   now passes, or output that changed). Every row should end in a

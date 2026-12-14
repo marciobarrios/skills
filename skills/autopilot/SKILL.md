@@ -169,6 +169,11 @@ derived), out of scope, and open questions. Then:
 
   Check again before opening the PR and before applying a migration: a
   PR that merged or opened since can change your migration.
+- **Surfaces:** when the repo ships the same feature on several apps
+  (web, iOS, Android, watch), check where the issue's behaviour lives.
+  Cover the surfaces the issue names; for the others with the same
+  behaviour, add a follow-up rather than widening the scope, and say
+  which in the PR.
 - Move the issue to the team's "In Progress" status (real names from
   `list_issue_statuses`) and assign it to `me`.
 
@@ -189,7 +194,9 @@ the up-to-date `origin/<base>`:
   without commits of its own (`git log origin/<base>..HEAD` empty,
   `git status --porcelain` empty apart from `.autopilot/`):
   `git merge --ff-only origin/<base>` and rename a placeholder branch
-  (`git branch -m <branch>`). Holding unrelated work: don't stash, reset,
+  (`git branch -m <branch>`; inside a sandbox it may warn "could not
+  lock config file", which is harmless when `git branch --show-current`
+  shows the new name). Holding unrelated work: don't stash, reset,
   or discard it; ask whether to build on it or stop for a fresh thread.
 - **T3 Code with no worktree yet** (`t3_worktree_status`): move the
   thread with `t3_worktree_handoff` (`branch` = the Linear name,
@@ -240,9 +247,21 @@ machine, shared by every autopilot running in parallel.
 - Run them under a machine-wide lock, reset included:
   `flock /tmp/autopilot-<repo>-db.lock <command>`. Never reset the
   shared database or kill its processes outside that lock.
+- Seed, reset, and fixture scripts against the shared stack
+  (`seed:local`, `db reset`) run under the same lock: another run's
+  sessions and rows live there too. Prefer seeding your own users over
+  re-seeding shared ones.
 - A failure that only exists in the shared local database (a leftover
   row, someone else's lock) isn't yours to fix: note it and rely on CI's
   fresh stack.
+
+The emulator, simulators, and attached devices are shared the same way.
+Hold a device lock for each capture or test session on one, not for the
+whole run: `mkdir /tmp/autopilot-<repo>-device.lock` (it fails while
+another run holds it), write your issue ID to an `owner` file inside,
+and remove the directory when the session ends. While it's held, wait
+(for scripted runs, `flock -w 600 /tmp/autopilot-<repo>-device.flock
+<command>`). A lock directory older than 30 minutes is stale: remove it.
 
 ## 3. Plan verification and evidence
 
@@ -263,7 +282,15 @@ still the unchanged base (its "change not written yet" case).
 - The smallest change that meets the acceptance criteria: fix the case
   that happened, not every case that could. Follow the repo's
   conventions and the relevant stack skills. For logic and bug fixes,
-  write the test first so it fails on the base.
+  write the test first so it fails on the base. To run it on the base,
+  use a WIP commit or an exported copy of the base (as
+  `capture-evidence` does), never `git stash`: every worktree shares
+  the stash stack.
+- **Can't reproduce the bug:** after trying the reported device,
+  platform, and data (see `capture-evidence` on where else a device row
+  can run), don't guess a fix. Ship only a change whose cause you can
+  show (a failing test, a log, a trace), with `Refs` instead of `Fixes`;
+  otherwise stop, comment what you tried on the issue, and report it.
 - No drive-by refactors. Unrelated problems go in the follow-up ledger
   when you notice them.
 - Leave the diff as simple as the code around it: reuse existing
@@ -295,6 +322,11 @@ app.
 - Run long checks with a timeout under the harness's background limit
   (e.g. `timeout 20m`) so a hang fails fast. A timeout in a shared local
   service follows step 2b.
+- When the project config says a command runs outside the harness
+  sandbox (e.g. `xcodebuild` and `simctl`, which need CoreSimulator),
+  start it there. When the sandbox blocks a command the config doesn't
+  mention, rerun it outside once and name it under **Harness problems**
+  in the report, so the config can say it next time.
 - Capture "after" with `capture-evidence` in the same viewport, state,
   data, and order as "before", and look at every capture yourself.
 
@@ -311,14 +343,16 @@ recapture evidence the fixes changed.
 - **Budget:** sol-loop's own: 3 rounds, up to 5 only when the change
   touches security, permissions, auth, data loss, or state/concurrency
   and a blocker or should is still open with evidence. Stop after round
-  1 if it returns only nits.
+  1 if it returns only nits: applying or declining a nit doesn't call
+  for another round.
 - **The approval must cover what merges.** This is the one code review
   of the run, so it has to see the final behaviour. Running it before
   the push catches bugs before they cost CI and Preview time, but fixes
   can come later (CI, the Preview, review bots, a conflicting branch
   update). When any of them changes behaviour, run one delta round on
   that change before the merge, within the same budget. Test-, config-,
-  copy-, or format-only fixes don't need one.
+  copy-, or format-only fixes don't need one, and neither does a clean
+  branch update (step 10's first case).
 - **Model:** Sol's quota is scarce, so it runs round 1 only: the latest
   GPT Sol `orchestrator_capabilities` offers, never a pinned older one.
   Later rounds (fix checks and delta rounds) use the first of these
@@ -330,6 +364,15 @@ recapture evidence the fixes changed.
   25% (read as for effort below): that quota also runs the implementer
   and other work. With both skipped and Hydrogen unable to run, the
   round goes back to Sol.
+- **Remember quota failures.** Providers stay spent for days, and every
+  run on the machine would otherwise rediscover it. When a reviewer
+  fails on quota, rate, usage, or plan limits and gives a reset time,
+  append `<provider> <model> out until <ISO time> (<issue ID>)` to
+  `~/.autopilot/reviewer-quota.md`. Before picking a reviewer for any
+  round, read that file and skip a provider whose time is still ahead.
+  With no reset time, skip it for this run only. A user message saying
+  a provider is back overrides the file (delete its line) and this
+  order, for this run.
 - **Effort:** medium, pinned on every round (`target.options`:
   `reasoningEffort` for Sol, `thought_level` for Hydrogen, `effort` for
   Sonnet, `reasoning_effort` for Grok). Round 1 runs
@@ -356,7 +399,14 @@ recapture evidence the fixes changed.
   after Sol's or Hydrogen's round 1 counts like any other reviewer.
 - Record each round's model, effort, and any switch with the error
   behind it in the ledger in `.autopilot/state.md`.
-- A blocker or should still open when the budget runs out, or no
+- **Budget spent, last fix unreviewed:** when every blocker and should
+  is marked fixed but no reviewer has seen the last fix, run one fix
+  check without asking: the next later-round reviewer, on medium, given
+  the open ids and that fix's diff only. Its approval passes the gate.
+  Never for a finding still disputed. Record it in the ledger as `fix
+  check after budget`.
+- A blocker or should still open when the budget runs out (or after
+  that fix check), or no
   reviewer could run: open the PR anyway, with **auto-merge off** and
   the findings listed under **Review findings open**.
 
@@ -475,9 +525,10 @@ otherwise ask.
   don't ask; apply it yourself in step 10. It goes last, after the
   branch update and right before `safe-merge`, once CI (apart from a
   check that only reports this migration as unapplied), the Preview,
-  late reviews, sol-loop, and follow-ups are all done and nothing else
-  would stop the merge, so a schema never lands for a PR that then can't
-  merge. In order:
+  late reviews, sol-loop, and follow-ups are all done and `safe-merge`'s
+  pre-apply assessment (step 10) passed with migrations as the only
+  failing item, so a schema never lands for a PR that then can't merge.
+  In order:
   1. Confirm the migration file on the PR head is the one CI tested.
   2. Take a restore point when the platform offers a cheap one (a Neon
      snapshot or branch, a Supabase backup) and record it.
@@ -499,10 +550,12 @@ otherwise ask.
   with `safe-merge`'s migration question as soon as the verdict is in,
   naming each failing safe-to-apply condition, and carry on while they
   answer. A later push that changes a migration voids the answer: run
-  check-migrations and ask again. After "applied", verify read-only when
-  you can and say in the PR if you couldn't. After an after-merge
-  verdict, merge, remind the user in the report, and wait for their
-  confirmation before step 10b's checks.
+  check-migrations and ask again. When the user lets you apply it
+  yourself, apply it at the same point and in the same order as a
+  safe-to-apply one, after the pre-apply assessment. After "applied",
+  verify read-only when you can and say in the PR if you couldn't.
+  After an after-merge verdict, merge, remind the user in the report,
+  and wait for their confirmation before step 10b's checks.
 
 ## 9c. File follow-ups
 
@@ -528,10 +581,16 @@ linear history, rebase this run's own branch and `git push
   after the third update in a row, report it and leave the PR ready
   rather than looping.
 
-Apply a safe-to-apply migration now (step 9b). Then run `safe-merge`.
-It assesses merge-risk in a fresh subagent, rules on bot escalations,
-applies its gate, refuses a stale branch, and merges pinned to the
-verified commit. Pass it:
+With a migration for you to apply (step 9b), run `safe-merge` in its
+pre-apply mode first: it assesses and runs the gate with migrations
+allowed as the only failing item, and merges nothing. Any other failing
+item: don't apply; leave the PR open as below, with the assessment in
+the report. It passes: apply the migration, then run `safe-merge` again
+on the same head, which reuses that assessment.
+
+Otherwise run `safe-merge` directly. It assesses merge-risk in a fresh
+subagent, rules on bot escalations, applies its gate, refuses a stale
+branch, and merges pinned to the verified commit. Pass it:
 
 - the Linear issue ID (task mode: the request verbatim, and that there's
   no issue),

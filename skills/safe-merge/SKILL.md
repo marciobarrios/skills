@@ -17,6 +17,11 @@ Inputs: the PR (number or URL). Optional, from the user or a caller:
 - **Bot escalations:** links to bot comments that ask for a human.
 - **Extra conditions** the caller must have met (e.g. autopilot's
   "sol-loop has no open blocker"). Each one is a gate item.
+- **Pre-apply:** a caller about to apply a migration itself (`autopilot`,
+  `night-shift`) asks for steps 1–4 only, with migrations allowed as the
+  only failing item. Report pass or fail and merge nothing. Called again
+  on the same head SHA after the apply, the step 3 assessment carries
+  over: post nothing new, and run steps 1, 2, and 4–6.
 
 Project config (`AUTOPILOT.md`, or an `## Autopilot` section in
 `AGENTS.md` / `CLAUDE.md`) may set the merge method, paths that must
