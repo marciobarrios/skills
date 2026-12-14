@@ -143,8 +143,9 @@ a person can open it.
 2. **Smoke check:** load the pages the change touched, plus the home
    page; no console errors or failed requests.
 3. **Logs:** Vercel `get_runtime_errors` / `get_runtime_logs` for the
-   project, for about 15 minutes after the deploy, compared with the hour
-   before it. New errors, or a clear rise in existing ones, on the touched
+   project, until at least 15 minutes after the deploy turned Ready
+   (no verdict before then), compared with the hour before it. New
+   errors, or a clear rise in existing ones, on the touched
    routes are a regression. Add any signals the project config lists
    (e.g. Supabase MCP `query_logs` and `get_advisors`).
 4. **Logged-in check,** only when the project config defines a production

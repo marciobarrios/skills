@@ -76,10 +76,12 @@ Read everything before asking anything:
    `autopilot` needs (README "Requirements"). A missing piece found now
    is a question; found at 3am it is a lost night.
    Read each reviewer's remaining quota where the providers report it,
-   and the reset time when one is spent. Each item costs one Sol round;
-   later rounds draw on the others, and Grok and Sonnet sit out under
-   25%. If Sol can't cover the planned items, lower `parallel` to 1 and
-   say at intake which items will likely run round 1 on Hydrogen or Grok,
+   the reset time when one is spent, and
+   `~/.autopilot/reviewer-quota.md` on each machine items run on
+   (`autopilot` step 6b). Each item costs one Sol round; later rounds
+   draw on the others, and Grok and Sonnet sit out under 25%. If Sol
+   can't cover the planned items, lower `parallel` to 1 and say at
+   intake which items will likely run round 1 on Hydrogen or Grok,
    or on Sonnet (auto-merge only at low risk).
 5. When the repo's Previews are on demand (`vercel-watch` "On-demand
    Previews"): check `vercel whoami`, count the team's deployments in
@@ -292,9 +294,9 @@ production and merges it, one PR at a time, without asking, when
   the one the user approved at intake. Never guess the target, and never
   use a different one.
 - **Everything else passes:** CI, the Preview, late reviews, sol-loop,
-  and `safe-merge`'s assessment, with migrations as the only failing
-  gate item. Apply last, so a schema never lands for a PR that then
-  can't merge.
+  and `safe-merge`'s pre-apply assessment, with migrations as the only
+  failing gate item. Apply last, so a schema never lands for a PR that
+  then can't merge.
 
 Then follow `autopilot` step 9b's procedure for its verdict (restore
 point, apply with the approved route, full output in the item's
