@@ -356,14 +356,18 @@ recapture evidence the fixes changed.
 - **Model:** Sol's quota is scarce, so it runs round 1 only: the latest
   GPT Sol `orchestrator_capabilities` offers, never a pinned older one.
   Later rounds (fix checks and delta rounds) use the first of these
-  that can run, each the latest version offered:
+  that can run, each the latest version offered (a provider that is
+  missing, disabled, or doesn't offer the model can't run; go to the
+  next):
   1. Gemini Hydrogen (`antigravity` provider).
-  2. Grok (`grok-4.7`, `cursor` provider).
-  3. Claude Sonnet (`claude-sonnet-5-5`), a fresh subagent.
-  Skip Grok and Sonnet when their provider's remaining quota is under
-  25% (read as for effort below): that quota also runs the implementer
-  and other work. With both skipped and Hydrogen unable to run, the
-  round goes back to Sol.
+  2. DeepSeek Flash (`opencode` provider; else `cursor`, which offers
+     it too).
+  3. Grok (`grok-4.7`, `cursor` provider).
+  4. Claude Sonnet (`claude-sonnet-5-5`), a fresh subagent.
+  Skip DeepSeek on `cursor`, Grok, and Sonnet when their provider's
+  remaining quota is under 25% (read as for effort below): that quota
+  also runs the implementer and other work. With all of them skipped
+  or unable to run, the round goes back to Sol.
 - **Remember quota failures.** Providers stay spent for days, and every
   run on the machine would otherwise rediscover it. When a reviewer
   fails on quota, rate, usage, or plan limits and gives a reset time,
@@ -375,8 +379,8 @@ recapture evidence the fixes changed.
   order, for this run.
 - **Effort:** medium, pinned on every round (`target.options`:
   `reasoningEffort` for Sol, `thought_level` for Hydrogen, `effort` for
-  Sonnet, `reasoning_effort` for Grok). Round 1 runs
-  on high when the diff touches sol-loop's risk list (security, permissions, auth,
+  Sonnet, `reasoning_effort` for Grok and for DeepSeek on `cursor`).
+  Round 1 runs on high when the diff touches sol-loop's risk list (security, permissions, auth,
   migrations, data loss, state/concurrency) or is over ~400 changed
   lines, unless the reviewer's remaining quota is under 25% (from the
   delegate's result or the provider's usage readout; with several
