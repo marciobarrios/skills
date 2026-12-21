@@ -79,11 +79,10 @@ Read everything before asking anything:
    the reset time when one is spent, and
    `~/.autopilot/reviewer-quota.md` on each machine items run on
    (`autopilot` step 6b). Each item costs one Sol round; later rounds
-   draw on the others, and DeepSeek on `cursor`, Grok, and Sonnet sit
-   out under 25%. If Sol can't cover the planned items, lower
-   `parallel` to 1 and say at intake which items will likely run round
-   1 on Hydrogen, DeepSeek, or Grok, or on Sonnet (auto-merge only at
-   low risk).
+   draw on the others, and Grok and Sonnet sit out under 25%. If Sol
+   can't cover the planned items, lower `parallel` to 1 and say at
+   intake which items will likely run round 1 on Hydrogen, DeepSeek, or
+   Grok, or on Sonnet (auto-merge only at low risk).
 5. When the repo's Previews are on demand (`vercel-watch` "On-demand
    Previews"): check `vercel whoami`, count the team's deployments in
    the last 24 hours, and estimate how many tonight's items need (one
