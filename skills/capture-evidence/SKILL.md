@@ -23,12 +23,21 @@ Classify the change and pick **every** row that applies:
 | Logic / bug fix | Unit test that fails on the base and passes with the fix (write it first) | Test name + failing-then-passing output |
 | API / backend | Integration test; real request against the local server | Request/response transcript, recorded through the secret filter in "Secrets" |
 | Performance | Benchmark or profile on base vs branch | Numbers table, same machine and conditions |
-| Refactor (no behavior change) | Existing suite green; add characterization tests where coverage is thin | Test output + explicit "no behavior change" statement |
+| Refactor (no behavior change) | Existing suite green; characterization tests where coverage is thin | Test output + explicit "no behavior change" statement |
 | Data migration / schema | Run migration up and down locally against a disposable DB | Migration output; note rollback path |
 
-- Prefer a new automated test over manual checking whenever the project
-  has a test setup for that layer. Don't add a new test framework just
-  for this.
+- Prefer proof from an automated test over manual checking whenever the
+  project has a test setup for that layer. Don't add a new test
+  framework just for this.
+- **Proof or permanent test.** Proving the change and adding to the CI
+  suite are separate decisions. Commit a test only when it clears the
+  repo's testing bar (its testing rules in `AUTOPILOT.md`, `AGENTS.md`,
+  `CLAUDE.md`, or the contributing docs). With no such rule, commit it
+  when it guards a realistic, user-facing regression that types, lint,
+  and existing tests would miss. Otherwise the failing-then-passing run
+  is still valid proof: save the test's source and both outputs under
+  `.autopilot/captures/`, and delete the test from the tree before
+  committing. A test the issue asks for is always committed.
 - If a row applies but can't be done (no simulator, the app needs secrets
   you don't have), record it as a **Verification gap** with the reason.
   Never paper over it. Before calling a device row impossible, check
