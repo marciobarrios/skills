@@ -193,6 +193,10 @@ covering the changed files first. A check you couldn't run goes under
 **Verification gaps**, with the reason. Never list a check as passed that
 you didn't see pass.
 
+When the change was proved without committing a test (see
+`capture-evidence`'s "Proof or permanent test"), add `Tests kept: none`
+with a one-line reason, and show the proof itself under **Evidence**.
+
 ### Merge danger
 
 State it plainly, so a reviewer can disagree with it and knows where to
@@ -234,10 +238,13 @@ small. One line each.
 
 ### Credit line
 
-End with the public model name and harness that made the
-changes, e.g. `Created with <model> in <harness>.` Include subagent models
-that wrote part of the change. Use the model name the harness reports; if
-it's unavailable, name the harness without guessing a model.
+End with the model name and harness that made the changes, e.g. `Created
+with <model> in <harness>.` Include subagent models that wrote part of
+the change. Use the human-readable name reported by the harness, runtime
+info, or model catalog, not a raw slug. Treat a reported model as public:
+don't omit or replace it because it's unfamiliar or newer than your
+training cutoff. Name the harness alone only when it reports no model,
+and never guess one.
 
 ### Autopilot-only parts
 

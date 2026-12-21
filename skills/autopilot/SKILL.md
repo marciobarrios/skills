@@ -282,8 +282,9 @@ still the unchanged base (its "change not written yet" case).
 - The smallest change that meets the acceptance criteria: fix the case
   that happened, not every case that could. Follow the repo's
   conventions and the relevant stack skills. For logic and bug fixes,
-  write the test first so it fails on the base. To run it on the base,
-  use a WIP commit or an exported copy of the base (as
+  write the test first so it fails on the base; `capture-evidence`'s
+  "Proof or permanent test" decides whether it's committed. To run it
+  on the base, use a WIP commit or an exported copy of the base (as
   `capture-evidence` does), never `git stash`: every worktree shares
   the stash stack.
 - **Can't reproduce the bug:** after trying the reported device,
@@ -338,7 +339,8 @@ The implementer doesn't grade its own work. Before pushing, run
 the brief and the diff. The brief holds the goal and acceptance
 criteria, the verification run, and the evidence list. You answer the
 findings and make the fixes, then re-run the affected checks and
-recapture evidence the fixes changed.
+recapture evidence the fixes changed. Don't edit the files under review
+while a round runs: its findings would describe code that's gone.
 
 - **Budget:** sol-loop's own: 3 rounds, up to 5 only when the change
   touches security, permissions, auth, data loss, or state/concurrency
@@ -353,6 +355,21 @@ recapture evidence the fixes changed.
   that change before the merge, within the same budget. Test-, config-,
   copy-, or format-only fixes don't need one, and neither does a clean
   branch update (step 10's first case).
+- **Review fixes must not grow the PR.** This replaces the "stop and
+  check with the user" rule in `sol-loop` and `babysit-pr`, and covers
+  fixes from review bots (step 9) too. Record `git diff --shortstat
+  <base>` in the ledger before round 1 and compare after each round's
+  fixes. Grown by more than ~30% and ~100 lines (excluding generated
+  files, lockfiles, snapshots, fixtures):
+  1. Cut first: delete or narrow, drop tests that don't clear the
+     testing bar, and move whatever the acceptance criteria don't need
+     to follow-ups.
+  2. Still that much bigger, because a real blocker or should needs it:
+     stop the loop and ask, with the finding, the size before and after,
+     and the options (accept the bigger diff, split it, leave the PR
+     open), recommendation first. No answer: open the PR, or leave it
+     open, with **auto-merge off** and the finding under **Review
+     findings open**.
 - **Model:** Sol's quota is scarce, so it runs round 1 only: the latest
   GPT Sol `orchestrator_capabilities` offers, never a pinned older one.
   Later rounds (fix checks and delta rounds) use the first of these
@@ -722,6 +739,7 @@ Ask only when you can't continue alone:
 - The next step is outside this skill's grant (below).
 - Another PR makes this one obsolete.
 - A blocking follow-up you can't fix in this PR.
+- Review fixes grew the PR and cutting didn't bring it back (step 6b).
 
 Decide everything else with sensible defaults, and list those decisions
 in the PR's **Assumptions** and the report.
@@ -730,11 +748,32 @@ With no question tool, or no answer, take the safe path: leave the PR
 open and unmerged, record the question in the state file, and start
 your final message with it.
 
+## When the user pushes back
+
+If the user disagrees, asks for changes, or questions the diff while the
+PR is open, stop it from merging before you investigate or edit:
+
+1. Turn off auto-merge (`gh pr merge <n> --disable-auto`), take the PR
+   out of any merge queue, convert it to draft (`gh pr ready <n>
+   --undo`), and prefix its title with `WIP: `. Record `paused: user
+   pushback` in the state file, so a resumed run doesn't merge it. If
+   the PR has already merged, say so immediately and ask before
+   reverting: step 10b's permission covers only regressions.
+2. Work out the answer, and change the code if it's needed. A change in
+   behaviour goes back to step 6, with a sol-loop delta round.
+3. Once the user's point is resolved and pushed, remove `WIP: `, mark
+   the PR ready (`gh pr ready <n>`; keep it a draft with the `draft`
+   flag), clear the pause, and continue from step 8. Still open: leave it
+   as a WIP draft and say so in the report.
+
+A plain question about progress isn't pushback.
+
 ## What this skill changes outside the worktree
 
 Only these, each only through the step that guards it:
 
-- **This run's branch and PR:** push, update, comment (steps 7–10).
+- **This run's branch and PR:** push, update, comment (steps 7–10), and
+  pause it as a WIP draft when the user pushes back.
 - **The production database schema:** only a migration check-migrations
   marks safe to apply, through the config's route, as step 9b describes.
 - **The base branch:** one merge of this PR through `safe-merge`'s gate,
