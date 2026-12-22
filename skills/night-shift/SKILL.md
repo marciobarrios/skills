@@ -100,6 +100,10 @@ Read everything before asking anything:
      otherwise).
    Anything missing is an intake question: fix it now, or run tonight
    as `no merge`.
+7. When an item may need a migration, test the apply route with
+   `check-migrations`' dry run (its step 3) on the machine that will
+   apply it. A login or Keychain prompt is an intake question now; at 3am
+   it stalls the apply.
 
 ## 2. Plan
 
@@ -125,7 +129,9 @@ ignores itself; see `capture-evidence`'s "Where evidence lives"):
   that item merges. If it can't merge tonight (left open for a human),
   stack the dependent item on its branch with `no merge` when the
   dependency's PR is green and only waiting on a human; otherwise park
-  it.
+  it. A stacked PR follows `autopilot` step 10's "Stacked PRs": it never
+  merges into the dependency's branch, and when the dependency merges it
+  is retargeted to the base. The report gives the merge order.
 
 ## 3. Intake: the only questions
 
@@ -202,7 +208,8 @@ Brief each item with:
 - The intake answers that apply to it (testing methods, decision
   policy, answered questions).
 - "You may start the subagents and delegates `autopilot` uses
-  (sol-loop's reviewer, safe-merge's merge-risk subagent)."
+  (sol-loop's reviewer, safe-merge's merge-risk subagent, a device check
+  on a linked machine)."
 - "Delegated children can't watch PRs: wait for CI with babysit-pr's
   `scripts/pr-wait`, run with Monitor."
 - "If the PR has migrations, stop before the merge: run `safe-merge` for
@@ -346,7 +353,7 @@ your final message. Most important first:
 1. **Needs you:** each parked item with its question and the Linear
    link, then any failed migration apply, then migrations waiting to be
    applied (files, verdict, exact command), then PRs left open for a
-   human and why.
+   human and why, in the order to merge them.
 2. **Merged:** migrations applied tonight first (files, when, command,
    verification, restore point), then each PR with its link, production
    status after the merge, and any revert.

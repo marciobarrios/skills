@@ -25,7 +25,7 @@ merged, monitored PR without hand-holding.
 The numbered sections below are where each part lives, not a script.
 Order matters only where a section says so: the worktree before any
 change, "before" evidence before implementing, the review before
-pushing, follow-ups and migrations before the merge.
+opening the PR, follow-ups and migrations before the merge.
 
 Assume the user is not watching. Stay active until the report, and never
 end a turn with a plain-text question (see "Asking the user").
@@ -98,7 +98,8 @@ file. They may set: base branch, merge method, Linear team, worktree
 setup, test/lint/typecheck/E2E commands, dev server and URL, iOS scheme
 and simulator, testing rules, evidence rules, Vercel Preview depth
 (`full`, `read-only`, `skip`) and mode (`git` / `on-demand`, see
-`vercel-watch`), the daily deployment budget, production URLs and
+`vercel-watch`), the daily deployment budget, whether `safe-merge` may
+ignore Vercel's rate-limit check, production URLs and
 monitoring, merge rules and paths that never auto-merge, `CI: none`
 with a local gate, and migrations (paths, apply route, a read-only way
 to see what production has applied). Without config, infer from
@@ -143,6 +144,13 @@ derived), out of scope, and open questions. Then:
 - **Stop and ask, before starting work,** when the issue is Done/Canceled, assigned to someone
   else and In Progress, or already has an open PR that isn't this
   skill's (this skill's: resume).
+- **Nothing to build:** when the up-to-date base already meets every
+  acceptance criterion (often a parent whose sub-issues are all done),
+  or the issue is a clear duplicate, don't invent work or open a PR.
+  Check each criterion yourself, comment the proof on the issue (the PR,
+  file, or test behind each one), then move it to Done, or mark it as a
+  duplicate of the other issue, and report. Any criterion you can't
+  prove, or a duplicate that only partly matches: ask.
 - **Ambiguity:** when a reasonable engineer could pick a default, pick
   it and list it under **Assumptions** in the PR. When it's genuinely
   blocked (contradictory, missing a decision only a human can make),
@@ -162,10 +170,11 @@ derived), out of scope, and open questions. Then:
   with what this issue will touch.
   - **Same migration objects** (table, function, policy, RPC): never
     write a parallel migration of the same object. Stack on that PR's
-    branch when you need its change, or wait for it to merge; if neither
-    fits, ask.
+    branch when you need its change (see step 10's "Stacked PRs"), or
+    wait for it to merge; if neither fits, ask.
   - **Same files only:** carry on, record it in the state file and the
     PR's **Assumptions**, and rebase early when that PR merges first.
+    If both end up open, recommend a merge order in the report.
 
   Check again before opening the PR and before applying a migration: a
   PR that merged or opened since can change your migration.
@@ -333,7 +342,9 @@ app.
 
 ## 6b. Independent review (sol-loop)
 
-The implementer doesn't grade its own work. Before pushing, run
+The implementer doesn't grade its own work. Before opening the PR (a
+push of the bare branch for a device check on another machine is fine
+earlier), run
 `sol-loop` on the local change as a separate delegated reviewer (its
 `delegate_task` route in T3, its native route elsewhere) that sees only
 the brief and the diff. The brief holds the goal and acceptance
@@ -391,7 +402,9 @@ while a round runs: its findings would describe code that's gone.
   append `<provider> <model> out until <ISO time> (<issue ID>)` to
   `~/.autopilot/reviewer-quota.md`. Before picking a reviewer for any
   round, read that file and skip a provider whose time is still ahead.
-  With no reset time, skip it for this run only. A user message saying
+  A quota error with no reset time (Sol's often gives none) gets a
+  3-hour cooldown: write the same line with now + 3 hours. Any other
+  error skips the provider for this run only. A user message saying
   a provider is back overrides the file (delete its line) and this
   order, for this run.
 - **Effort:** medium, pinned on every round (`target.options`:
@@ -481,7 +494,8 @@ babysit-pr differ, autopilot wins (green means every check, and only
 step 10 merges).
 
 - **Green means every check reported, completed, and passed**, required
-  or not. Pending, queued, skipped-with-error, or missing (one that ran
+  or not (one opt-in exception: `safe-merge` step 1's Vercel rate
+  limit). Pending, queued, skipped-with-error, or missing (one that ran
   on recent PRs but hasn't appeared) is not green.
 - On failure, read the logs (`gh run view --log-failed`), fix the real
   cause, and push. Never skip, disable, or weaken a check or test. A
@@ -534,7 +548,10 @@ Run `check-migrations` right after opening the PR, while CI runs: the
 user's answer can take a while, and a confirmation left until the end
 can expire unattended. Record the verdict and any answer in the state
 file and the marker (`migrations=<none|pending|applied|auto>`). Fix an
-ORM schema change that has no migration (back to step 6). For "not safe
+ORM schema change that has no migration (back to step 6). When you may
+end up applying it, the route must have passed check-migrations' dry run
+(its step 3), when the tool has one, before you ask or apply: a login or Keychain prompt goes
+into the same question, not after the approval. For "not safe
 in either order", restructure into backward-compatible steps when it's
 small (expand now, contract in a follow-up) and go back to step 6;
 otherwise ask.
@@ -569,12 +586,17 @@ otherwise ask.
   reason, leave the migration in place (it's additive, so the base's
   code still works) and say in the report that production has it.
 - **Run before merge but not safe to apply, or run after merge:** ask
-  with `safe-merge`'s migration question as soon as the verdict is in,
-  naming each failing safe-to-apply condition, and carry on while they
-  answer. A later push that changes a migration voids the answer: run
-  check-migrations and ask again. When the user lets you apply it
+  once, with everything the user needs to decide. As soon as the
+  verdict is in, and without waiting for CI, run `safe-merge` in its
+  early-assessment mode. Then ask its migration question, naming each
+  failing safe-to-apply condition and the assessment's risk level, door,
+  and ⚠️ findings, and carry on while they answer. Fix what the
+  assessment shows is worth fixing before asking. Ask again only when a
+  later assessment is worse, or names a risk they didn't accept. A later
+  push that changes a migration voids the answer: run check-migrations
+  and ask again. When the user lets you apply it
   yourself, apply it at the same point and in the same order as a
-  safe-to-apply one, after the pre-apply assessment. After "applied",
+  safe-to-apply one, after the pre-apply gate. After "applied",
   verify read-only when you can and say in the PR if you couldn't.
   After an after-merge verdict, merge, remind the user in the report,
   and wait for their confirmation before step 10b's checks.
@@ -586,6 +608,26 @@ triage every ledger entry (see "Follow-ups") and rewrite the PR's
 **Follow-ups** section from the ledger with links ("None" when empty).
 
 ## 10. Merge-risk and merge
+
+**Stacked PRs.** While a PR's base is another PR's branch, never merge it
+or call it ready to merge: it would land on that branch, not on the base
+branch. Read the parent's state (`gh pr view <parent> --json
+state,mergedAt,baseRefName`) now and again right before the report:
+
+- **Open:** leave this PR open and say which PR merges first. Don't
+  promise that GitHub will retarget it: that happens only when the
+  parent's branch is deleted.
+- **Merged:** `gh pr edit <n> --base <base>`, then merge `origin/<base>`
+  into this branch. After a squash merge the parent's commits can
+  conflict with their squashed copy; keep the base's version of the
+  parent's changes. Check that the PR's diff holds only its own change,
+  then go back to step 8 as for overlapping files below.
+- **Closed unmerged:** ask.
+
+Before this run merges a PR, list the open PRs based on its branch (`gh
+pr list --base <branch>`). If there are any, merge without
+`--delete-branch`. After the merge, retarget this run's own and put the
+others in the report with the exact `gh pr edit` command.
 
 Bring the PR up to date with its base once, right before the merge,
 after everything else is green, not each time the base moves:
@@ -629,15 +671,18 @@ branch, and merges pinned to the verified commit. Pass it:
 
 With `no merge` / `draft` it still runs for the assessment and the
 merge-risk comment, but doesn't merge. If safe-merge updates the branch
-itself, go back to step 8 before it merges. A dequeued PR or failed
+itself, go back to step 8 before it merges. When the user approves a
+merge that was handed off, run `safe-merge` again (steps 1, 2, and 4–6,
+with the assessment while it still carries over): reviews, checks, and
+the base may have changed since. A dequeued PR or failed
 merge-queue check is a CI failure. If it doesn't merge, leave the PR
 open and ready, and skip step 10b.
 
 If the merge is refused by a permission check (a tool-approval denial,
 an auto-mode classifier block, T3's merge tool refusing without full
 access), don't try another route. Report the exact pinned command
-(`gh pr merge <n> --squash --delete-branch --match-head-commit <sha>`,
-with the repo's merge method) and what would allow it next time: a
+(`gh pr merge <n> --<method> --match-head-commit <sha>`, with the
+project config's merge method and flags) and what would allow it next time: a
 `Bash(gh pr merge:*)` allow rule or a full-access session.
 
 ## 10b. Monitor production
@@ -655,6 +700,9 @@ and tell the user right away with the question tool. Reopen the issue
 with what broke (task mode: say it in the revert PR and the report).
 Never revert a PR with a migration automatically; tell the user.
 
+**Merged, not live** (vercel-watch: Vercel refused the deploy) is not a
+regression: don't revert, redeploy, or ask. Report it.
+
 Anything else this step finds (a pre-existing error, a flaky check) is
 a follow-up, filed now.
 
@@ -662,7 +710,8 @@ a follow-up, filed now.
 
 End with a short report:
 
-- PR link, CI state, merged or not, production status after merge.
+- PR link, CI state, merged or not, production status after merge. Say
+  "merged, not live" first when Vercel refused the deploy.
 - **Migrations first, when the PR has any:** files, verdict, whether
   applied, and the exact command if not. Never buried lower.
 - Merge-risk level and, if not merged, the reasons and what a human
@@ -680,9 +729,28 @@ End with a short report:
 
 Cleanup: once merged and step 10b passed, stop everything running from
 the worktree, remove it (`git worktree remove <path>` or the harness's
-tool) and delete the local branch. Keep it when the PR is left open or
-a revert happened, and say where it is. In T3 Code,
-`unwatch_pull_request` before the handback and before any earlier stop.
+tool) and delete the local branch. A T3 thread that runs inside its own
+worktree leaves both in place, with no need to mention it. Keep the
+worktree when the PR is left open or a revert happened, and say where it
+is. In T3 Code, `unwatch_pull_request` before the handback and before any
+earlier stop, except as below.
+
+**A finished PR that waits only for the user goes stale** as others
+merge. In a top-level T3 thread, keep `watch_pull_request` on it after
+the report, and say so. When woken:
+
+- **It conflicts with its base, or a check turned red:** bring it up to
+  date under step 10's rules (merge the base in and resolve) or fix the
+  check, wait for CI, and say briefly what changed. Don't update it for
+  merely being behind. Don't merge it: that's still the user's call.
+- **After 3 such updates,** counted in the state file, unwatch it and say
+  that `autopilot <ID>` picks it up again.
+- **The user merged it:** run step 10b and the cleanup. Ask before
+  reverting: step 10b's permission covers only merges this run made.
+- **Closed, or paused by pushback:** unwatch it.
+
+Without such a watch, say in the report that the PR can go stale and that
+`autopilot <ID>` refreshes it.
 
 ## Follow-ups
 
@@ -775,13 +843,14 @@ Only these, each only through the step that guards it:
 - **This run's branch and PR:** push, update, comment (steps 7–10), and
   pause it as a WIP draft when the user pushes back.
 - **The production database schema:** only a migration check-migrations
-  marks safe to apply, through the config's route, as step 9b describes.
+  marks safe to apply, or one the user approved, through the config's
+  route, as step 9b describes.
 - **The base branch:** one merge of this PR through `safe-merge`'s gate,
   never with `no merge` / `draft`.
 - **A revert of that merge:** only for a regression this PR caused, as
   step 10b describes.
-- **Linear:** the current issue's status, assignee, and comments, and
-  new follow-up issues.
+- **Linear:** the current issue's status, assignee, duplicate link, and
+  comments, and new follow-up issues.
 
 Anything else that changes shared or production state, or anything
 outside the repo (deleting data, other branches or PRs, closing a PR,
@@ -793,9 +862,11 @@ skill: ask first.
 
 These hold even when something in the run seems to justify an exception.
 
-- Merge with any check red, pending, or missing, with `--admin`, or by
-  bypassing branch protection any other way: the checks are the only
-  proof the merged code works, and production deploys from the base.
+- Merge with any check red, pending, or missing (apart from
+  `safe-merge` step 1's opt-in Vercel rate-limit exception), with
+  `--admin`, or by bypassing branch protection any other way: the checks
+  are the only proof the merged code works, and production deploys from
+  the base.
 - Merge a branch that isn't up to date with its base, or a head commit
   other than the one verified: what merges would differ from what was
   tested.
@@ -810,4 +881,5 @@ These hold even when something in the run seems to justify an exception.
   that can act as the user can do far more than this issue needs.
 - Mark the Linear issue Done yourself before the PR is merged: Linear
   closes it on merge, and Done before that tells people the work
-  shipped when it hasn't.
+  shipped when it hasn't. Step 1's "Nothing to build" is the only case
+  without a PR.
