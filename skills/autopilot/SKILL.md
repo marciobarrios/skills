@@ -380,7 +380,7 @@ while a round runs: its findings would describe code that's gone.
   2. DeepSeek Flash (`opencode` provider only: on `cursor` it bills
      prepaid credit).
   3. Grok (`grok-4.7`, `cursor` provider).
-  4. Claude Sonnet (`claude-sonnet-5-5`), a fresh subagent.
+  4. Claude Sonnet (`claude-sonnet-5-6`), a fresh subagent.
   Skip Grok and Sonnet when their provider's remaining quota is under
   25% (read as for effort below): that quota also runs the implementer
   and other work. With all of them skipped or unable to run, the round
