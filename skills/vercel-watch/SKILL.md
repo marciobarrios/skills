@@ -68,8 +68,10 @@ Vercel Preview deployment and Previews aren't `on-demand`.
    `sleep` loop. A failed build is a failure: read the build logs
    (`get_deployment` and its events) and report the cause.
 2. **Protected?** On a 401/403 or a Vercel login page, follow
-   `agent-browser skills get protected-vercel-deployments --full`. Never
-   put bypass tokens or OIDC tokens in the PR, captures, or logs.
+   `agent-browser skills get vercel --full`. Never put bypass tokens or
+   OIDC tokens in the PR, captures, or logs. An iOS Simulator can't send
+   that token: check there against a local build instead (see
+   `capture-evidence`'s "Where a device check can run").
 3. **Check every page the change touches**, at mobile and desktop widths:
    - no console errors or failed requests that aren't on production too,
    - each acceptance criterion holds,
@@ -139,7 +141,18 @@ a person can open it.
 
 1. **Wait for the deploy** of the merge commit (Vercel MCP
    `list_deployments` / `get_deployment`, or the commit's deployment
-   status) to be Ready. A failed production build is a regression.
+   status) to be Ready. A failed production build is a regression. Two
+   outcomes are not:
+   - **Deploy refused** ("Deployment rate limited", the team's daily
+     limit): the verdict is **merged, not live**. Skip steps 2–4, but
+     still do step 5 (a migration that runs inside the refused build is
+     pending, not failed). Don't retry, redeploy, or wait for the limit. Say
+     which commit production still serves, which merged PRs are waiting,
+     when the limit frees up if you can tell (24 hours after the oldest
+     deployments in the window), and that the next production deploy
+     ships them.
+   - **Skipped as not affected:** nothing to watch for that project; say
+     so. If every project was skipped, skip steps 2–4.
 2. **Smoke check:** load the pages the change touched, plus the home
    page; no console errors or failed requests.
 3. **Logs:** Vercel `get_runtime_errors` / `get_runtime_logs` for the
@@ -155,8 +168,9 @@ a person can open it.
    this and tell the user to refresh it. Never type credentials.
 5. **Migrations:** if the PR's migrations were set to apply automatically,
    confirm the apply ran and succeeded (`check-migrations` step 7).
-6. **Verdict:** healthy, or a regression with its evidence (the failing
-   page, error, or log lines, and the deploy). A problem that already
+6. **Verdict:** healthy, merged but not live (step 1), or a regression
+   with its evidence (the failing page, error, or log lines, and the
+   deploy). A problem that already
    existed before the deploy is not a regression: report it as a
    follow-up.
 

@@ -64,6 +64,13 @@ When there's a way (project config, Supabase MCP `list_migrations` /
 
 Only read. If there's no way to check, say so.
 
+**Test the apply route** too, when config names one, with its dry run
+(`supabase db push --dry-run`, `prisma migrate status`, `alembic
+current`) and a short timeout. It must finish without a prompt, reach the
+right database, and list only the expected migrations. A hang usually
+means a hidden prompt (a login, the macOS Keychain): report what the user
+has to unlock. Skip it, and say so, when the tool has no read-only way.
+
 ## 4. Safety in both orders
 
 Production keeps running the old code until the merge deploys, so check:
@@ -115,6 +122,7 @@ otherwise the user decides:
   data.
 - **A known route:** project config names the apply route and the target
   database, or the user approved one for this run. Never guess either.
+  Its dry run passed (step 3), when the tool has one.
 - **Production is checkable:** a read-only way to see applied migrations
   and the schema (step 3), and nothing from other PRs still pending
   ahead of this one.

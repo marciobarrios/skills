@@ -40,16 +40,42 @@ Classify the change and pick **every** row that applies:
   committing. A test the issue asks for is always committed.
 - If a row applies but can't be done (no simulator, the app needs secrets
   you don't have), record it as a **Verification gap** with the reason.
-  Never paper over it. Before calling a device row impossible, check
-  everywhere it could run: in T3 Code, `device_list` on each linked
-  device host (e.g. a Mac in `t3_environment_links`), and the simulator
-  for each platform the change touches (watchOS, iPadOS, Android).
+  Never paper over it. For a device row, first look everywhere it could
+  run (next section).
 - Rank evidence the way `open-pr` does: screenshots or recordings when
   the change is visible; otherwise execution (the test that failed and
   now passes, or output that changed). Every row should end in a
   before → after pair.
 - When only part of the table matters to the user (e.g. "just
   screenshots"), do that part.
+
+### Where a device check can run
+
+"This machine is Linux" is not a gap while a Mac is linked. In T3 Code,
+`device_list` shows only this machine and its device hosts, so also call
+`t3_environment_links`. When a linked machine can run the platform (a Mac
+for iOS, iPadOS, and watchOS), delegate the check to it:
+
+- Push the branch first (no PR needed), then `delegate_task` with that machine's
+  `target.environmentId`, `isolation: "worktree"`, and a test-only brief:
+  the branch and head SHA to check out, the screens, states, and
+  acceptance criteria, `device_open` for the simulator, and no code
+  edits, commits, pushes, or comments.
+- Its captures are on that machine. Have it attach them to its result, or
+  copy them into this checkout's `.autopilot/captures/`, and look at them
+  yourself. If they can't be brought over, report its written result and
+  record the missing captures as a gap.
+- For a web page in iOS Safari, use the Preview URL. If Vercel protects
+  it, the simulator can't sign in: have the delegate build and serve that
+  commit locally on its machine.
+- **watchOS:** T3's device tools open only iOS and Android. Use `xcrun
+  simctl` for the watch and its paired iPhone (boot, install, launch,
+  `io <udid> screenshot`); that is this skill's standing instruction, for
+  watchOS only. What `simctl` can't do, such as placing a complication on
+  a watch face, is a **Verification gap**.
+
+Record a gap only when no linked machine can run it or the delegate
+failed, and say which you tried.
 
 ## 2. Where evidence lives
 
@@ -149,7 +175,8 @@ What to capture:
 - **Web:** with `agent-browser` (load its core instructions with
   `agent-browser skills get core --full`), screenshot the exact screens
   and states the change touches, at mobile (390 px) and desktop (1280
-  px) widths. For a bug, capture it reproducing. Also:
+  px) widths. Pass `screenshot` an absolute path: a relative one can land
+  outside this checkout. For a bug, capture it reproducing. Also:
   - **Both color schemes** when the site supports light and dark mode
     (a `prefers-color-scheme` rule, a theme toggle, or `dark:` classes):
     capture each, set through the browser's color-scheme emulation,
@@ -159,7 +186,8 @@ What to capture:
   - **Wide desktop** (1920 px) when the change touches layout, spacing,
     or text that can wrap: a line that wraps although there's room, or
     a layout that stretches, only shows up there.
-- **iOS:** in T3 Code, use the device tools (`device_list` →
+- **iOS:** on this machine or a linked Mac ("Where a device check can
+  run"). In T3 Code, use the device tools (`device_list` →
   `device_open` → its `agent-device` command); elsewhere `xcrun simctl io
   booted screenshot` / `recordVideo`. In a fresh worktree, reuse the
   installed dev client and only run Metro from that checkout on a free
