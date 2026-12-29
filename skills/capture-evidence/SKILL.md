@@ -57,14 +57,31 @@ Classify the change and pick **every** row that applies:
 for iOS, iPadOS, and watchOS), delegate the check to it:
 
 - Push the branch first (no PR needed), then `delegate_task` with that machine's
-  `target.environmentId`, `isolation: "worktree"`, and a test-only brief:
-  the branch and head SHA to check out, the screens, states, and
-  acceptance criteria, `device_open` for the simulator, and no code
-  edits, commits, pushes, or comments.
-- Its captures are on that machine. Have it attach them to its result, or
-  copy them into this checkout's `.autopilot/captures/`, and look at them
-  yourself. If they can't be brought over, report its written result and
-  record the missing captures as a gap.
+  `target.environmentId`, `isolation: "worktree"`, and a test-only brief.
+  It sees only the brief, so the brief carries the rules:
+  - the branch and head SHA to check out, the screens, states, and
+    acceptance criteria, `device_open` for the simulator;
+  - no code edits, commits, pushes, or comments;
+  - "Shared simulators and devices" (section 3) in full, the caller's
+    device and build locks, and no reading credential files
+    ("Secrets");
+  - change no tracked file (installs, Pods, and build output inside
+    its worktree are fine), save captures under its worktree's
+    `.autopilot/captures/`, delete only files it created, change no
+    local database (no migrations, seeds, resets), and stop every
+    server, Metro, emulator, or container (Colima, `supabase start`) it
+    started before it returns;
+  - return the absolute path of each capture.
+- Its captures are on that machine. Copy them into this checkout's
+  `.autopilot/captures/` (when the machine is reachable over SSH,
+  `scp <host>:<path> .autopilot/captures/` with the paths it returned)
+  and look at them yourself. Try that before publishing the PR. If they
+  can't be brought over, report its written result and record the
+  missing captures as a gap, saying what you tried.
+- The check covers the head it ran on. When a later fix changes that
+  platform's behaviour, delegate it again on the new head, or record a
+  gap ("iOS checked on <sha>, before <fix>") that counts against
+  merge-risk.
 - For a web page in iOS Safari, use the Preview URL. If Vercel protects
   it, the simulator can't sign in: have the delegate build and serve that
   commit locally on its machine.
@@ -101,7 +118,12 @@ already gitignores it.
 Evidence must never put a credential in front of you or a reviewer.
 
 - Copy gitignored env files (e.g. `.env.local`) with `cp`; never print,
-  read, or summarize them.
+  read, or summarize them, or any other credential file (`~/.npmrc`,
+  `~/.config/gh`, keychains, cloud CLI configs). A brief for a delegate,
+  trial, or test subagent says the same in its own words, since it
+  doesn't see this file. When a tool needs a clean config, give it a
+  throwaway one (`HOME="$(mktemp -d)"`, `npm_config_userconfig=/dev/null`)
+  rather than inspecting the real one.
 - Let the local server read its own credentials from its env. Don't put
   tokens, cookies, or API keys on a command line you write.
 - Record request/response transcripts through a filter, so secrets are
@@ -149,6 +171,32 @@ so never assume a port belongs to this branch.
 - Stop every server, Metro bundler, and simulator you started when you're
   done. Leave everyone else's alone.
 
+### Shared simulators and devices
+
+A simulator, emulator, or device may hold the owner's real data: a
+signed-in Apple Account, iCloud or CloudKit records, an installed app
+with months of use. Test on one that holds only test data:
+
+- Before installing, check the simulator. Signed in to a real account
+  (Settings shows a name, or the app syncs real records): use another
+  one, or create a throwaway (`xcrun simctl create`) and delete it when
+  you're done. The app already installed (`xcrun simctl listapps`, `adb
+  shell pm list packages`) on a simulator with only test data: reuse it
+  as it is (an installed dev client with your Metro is fine), but don't
+  reinstall over it or touch its data. Anything else (real data in the
+  app, or the test needs a reinstall or new records): use another
+  simulator or a throwaway.
+- Erase or reset only a simulator this run created. Uninstall, reset
+  app data, or add, edit, and delete records only in an install this
+  run created, and never where a real account is signed in. Anything
+  else: ask first. Data on another simulator can't be brought back.
+- Leave a simulator the way you found it: no crash loop, no
+  half-installed build, no system dialogs left open. One you broke and
+  couldn't fix goes under **Harness problems** with its name.
+- Save captures under `.autopilot/captures/` only, never a shared temp
+  folder (`/var/folders/…/T`, `/tmp/shots`) where another run's files
+  live, and delete only files you created.
+
 ## 4. Capture "before"
 
 "Before" must come from the unchanged base.
@@ -157,10 +205,15 @@ so never assume a port belongs to this branch.
   current checkout.
 - **Change already on the branch or in the working tree**: don't stash,
   reset, switch branches, or add worktrees. Export a plain copy of the
-  base to a temp folder, which changes nothing in the repo:
+  base to a folder on disk, outside the repo, which changes nothing in
+  the repo. Not `/tmp`: it can be memory shared with every other run,
+  and a copy with its dependencies fills it. Not inside the repo either:
+  tools that scan the tree (Tailwind, bundlers) can treat it as part of
+  the app, or skip it as ignored and build it wrong.
 
   ```bash
-  before="$(mktemp -d "${TMPDIR:-/tmp}/before-XXXXXX")"
+  mkdir -p ~/.autopilot/tmp
+  before="$(mktemp -d ~/.autopilot/tmp/<repo>-before-XXXXXX)"
   git archive origin/<base> | tar -x -C "$before"
   ```
 
@@ -189,7 +242,9 @@ What to capture:
 - **iOS:** on this machine or a linked Mac ("Where a device check can
   run"). In T3 Code, use the device tools (`device_list` →
   `device_open` → its `agent-device` command); elsewhere `xcrun simctl io
-  booted screenshot` / `recordVideo`. In a fresh worktree, reuse the
+  booted screenshot` / `recordVideo`. Give every screenshot and
+  recording an absolute path under `.autopilot/captures/`: without one,
+  `agent-device` writes into the current directory, often the repo root. In a fresh worktree, reuse the
   installed dev client and only run Metro from that checkout on a free
   port, unless the change touches native inputs.
 - **Flow:** write the "before" Mermaid diagram (with `pretty-mermaid`)

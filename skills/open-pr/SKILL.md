@@ -104,6 +104,13 @@ the caller, or the branch name (Linear branches start with the
 lowercased ID, e.g. `abc-123-…`). With no issue, leave the line out;
 autopilot's task mode passes `Task: <request>` instead.
 
+Linear's GitHub integration links every issue ID it finds in the title,
+branch, or body, and moves linked issues with the PR (to In Progress
+when it opens, Done when it merges). Name only the PR's own issue by
+ID. Refer to any other issue (follow-ups, related work) by its title,
+not its ID or URL, unless the project config allows it; the follow-up's
+own Linear relation carries the link.
+
 ### Summary
 
 Start with a plain explanation of the problem, based on what the user
@@ -264,7 +271,9 @@ yourself on a regular PR.
    through REST: `gh api repos/<owner>/<repo>/pulls -f title=... -f
    head=... -f base=... -F body=@<file>`.
 4. When the body has media or diagrams, open the PR page with
-   `agent-browser` and confirm they display.
+   `agent-browser` and confirm they display, and that the media sit
+   under `## Evidence`, not at the end of the body. Misplaced: move them
+   with the "Editing the body later" guard.
 5. In T3 Code, call `link_pull_request` with the PR URL.
 6. If the PR has a Linear issue and the caller isn't handling Linear,
    comment the PR link on the issue.

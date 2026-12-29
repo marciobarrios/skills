@@ -71,7 +71,7 @@ Read everything before asking anything:
    nothing can merge tonight; say so at intake.
 4. Pre-flight the tools the night depends on: `gh auth status`, a Linear
    MCP that can write, `orchestrator_capabilities` (Opus 5.5 for items,
-   GPT Sol for sol-loop's round 1, and Hydrogen, DeepSeek Flash, Grok,
+   GPT Sol on `codex` for sol-loop's round 1, and Hydrogen, DeepSeek Flash, Grok,
    and Sonnet for later rounds as `autopilot` step 6b lists them), and
    the skills `autopilot` needs (README "Requirements"). A missing piece found now
    is a question; found at 3am it is a lost night.

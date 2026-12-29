@@ -71,7 +71,10 @@ Vercel Preview deployment and Previews aren't `on-demand`.
    `agent-browser skills get vercel --full`. Never put bypass tokens or
    OIDC tokens in the PR, captures, or logs. An iOS Simulator can't send
    that token: check there against a local build instead (see
-   `capture-evidence`'s "Where a device check can run").
+   `capture-evidence`'s "Where a device check can run"). "The Preview
+   needs a Vercel sign-in" or "no iOS Simulator here" is never a gap on
+   its own: the gap names the linked machine that tried the local build
+   and why it failed, or says no Mac is linked.
 3. **Check every page the change touches**, at mobile and desktop widths:
    - no console errors or failed requests that aren't on production too,
    - each acceptance criterion holds,
@@ -123,7 +126,14 @@ repo's `vercel.json` turns off deployments for the PR's branch. Then:
    later push, deploy again only if that push changed what people see.
 5. **Deploy** the PR's head commit from a clean checkout of it (`git
    status --porcelain` empty: the CLI uploads the working tree, not the
-   commit). Check the CLI is signed in (`vercel whoami`); if not, skip
+   commit). Ignored folders upload too unless `.vercelignore` names
+   them: when the uploaded folder (the repo root with `--repo` linking)
+   holds `.autopilot/` or other large ignored output (traces,
+   `DerivedData`), deploy from an export of the head instead (`git
+   archive <sha>` into a folder under `~/.autopilot/tmp/`, linked there
+   or with `.vercel/` copied in), passing `--meta githubCommitSha=<sha>`
+   so step 4 can still match the deployment to the SHA, and delete the
+   export after. Check the CLI is signed in (`vercel whoami`); if not, skip
    and say so; never ask for, print, or pass a token. Link once per
    checkout with `vercel link --repo --yes` at the repo root (it writes
    `.vercel/`; add it to `.git/info/exclude` if `.gitignore` doesn't
@@ -153,6 +163,13 @@ a person can open it.
      ships them.
    - **Skipped as not affected:** nothing to watch for that project; say
      so. If every project was skipped, skip steps 2–4.
+   - **No Vercel project affected** (the merge changes no project's
+     folder or a workspace package one depends on; "Which projects?"'s
+     visible-change filter doesn't apply here, so a backend-only change
+     is still watched; e.g. an iOS-only or docs-only merge): the
+     verdict is **not applicable**.
+     Check only that every deploy of the merge commit reached Ready (a
+     failed one is still a regression), then skip steps 2–4.
 2. **Smoke check:** load the pages the change touched, plus the home
    page; no console errors or failed requests.
 3. **Logs:** Vercel `get_runtime_errors` / `get_runtime_logs` for the
@@ -168,7 +185,8 @@ a person can open it.
    this and tell the user to refresh it. Never type credentials.
 5. **Migrations:** if the PR's migrations were set to apply automatically,
    confirm the apply ran and succeeded (`check-migrations` step 7).
-6. **Verdict:** healthy, merged but not live (step 1), or a regression
+6. **Verdict:** healthy, merged but not live (step 1), not applicable
+   (step 1), or a regression
    with its evidence (the failing page, error, or log lines, and the
    deploy). A problem that already
    existed before the deploy is not a regression: report it as a
