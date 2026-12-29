@@ -154,7 +154,13 @@ derived), out of scope, and open questions. Then:
 - **Ambiguity:** when a reasonable engineer could pick a default, pick
   it and list it under **Assumptions** in the PR. When it's genuinely
   blocked (contradictory, missing a decision only a human can make),
-  comment the question on the issue, then ask.
+  comment the question on the issue, then ask. When the issue itself
+  leaves a decision to the user ("confirm with me", "owner to decide"),
+  that is not a default to pick: ask once now, defaults recommended. If
+  you build on a default meanwhile, auto-merge stays off until they
+  answer. Under night-shift, its intake should have asked it; if not,
+  leave the PR open or park the item, never merge it on the generic
+  "Your decisions" policy.
 - **Size:** one PR should stay reviewable. When the work clearly spans
   several independent areas or is clearly beyond ~800 changed lines
   (excluding generated files, lockfiles, snapshots, fixtures; not on a
@@ -167,7 +173,11 @@ derived), out of scope, and open questions. Then:
 - **Overlap:** other runs and people may be changing the same area.
   Compare open PRs (`gh pr list --state open --json
   number,title,headRefName,files`) and the project's In Progress issues
-  with what this issue will touch.
+  with what this issue will touch. In T3 Code, also `t3_thread_search`
+  for the issue ID: another live thread on the same issue (not this
+  one, its parent, or its delegates) is another run. One issue gets one
+  run, so ask before starting a second. Check again
+  before recommending `autopilot <ID>` for a next slice.
   - **Same migration objects** (table, function, policy, RPC): never
     write a parallel migration of the same object. Stack on that PR's
     branch when you need its change (see step 10's "Stacked PRs"), or
@@ -271,6 +281,19 @@ another run holds it), write your issue ID to an `owner` file inside,
 and remove the directory when the session ends. While it's held, wait
 (for scripted runs, `flock -w 600 /tmp/autopilot-<repo>-device.flock
 <command>`). A lock directory older than 30 minutes is stale: remove it.
+A simulator or device holds other people's data: follow
+`capture-evidence`'s "Shared simulators and devices" for what you may
+install, erase, or write there.
+
+The CPU is shared too: parallel native builds and full test runs can
+starve each other until they time out. Run each heavy build
+(`xcodebuild`, Gradle, a release bundle) and each full test run under
+the project config's build lock (e.g. a `scripts/exclusive.sh`), else
+`flock /tmp/autopilot-<repo>-build.lock <command>`. Stock macOS has no
+`flock`: use a `mkdir` lock as for devices, stale after 60 minutes, so
+a long build isn't broken into. Don't capture on a
+simulator while a full test run is using the same Mac: timings and
+animations go wrong.
 
 ## 3. Plan verification and evidence
 
@@ -279,7 +302,11 @@ every row that applies: "before" evidence must come from the unchanged
 base. Ask now if a project rule requires it (see "Testing methods").
 The project's typecheck, lint, and test commands always run. Don't add a
 new test framework unless the issue asks for one. A row you can't do is
-a **Verification gap** in the PR and counts against merge-risk.
+a **Verification gap** in the PR and counts against merge-risk. An iOS,
+iPadOS, watchOS, or iOS Safari row is a gap only after
+`capture-evidence`'s "Where a device check can run": the gap names the
+linked machine you tried and why it couldn't run it, or says no Mac is
+linked or which project rule leaves it to the user.
 
 ## 4. Capture "before"
 
@@ -361,14 +388,20 @@ while a round runs: its findings would describe code that's gone.
 - **The approval must cover what merges.** This is the one code review
   of the run, so it has to see the final behaviour. Running it before
   the push catches bugs before they cost CI and Preview time, but fixes
-  can come later (CI, the Preview, review bots, a conflicting branch
-  update). When any of them changes behaviour, run one delta round on
-  that change before the merge, within the same budget. Test-, config-,
-  copy-, or format-only fixes don't need one, and neither does a clean
-  branch update (step 10's first case).
+  can come later (CI, the Preview, review bots, the merge-risk
+  assessment, a conflicting branch update). When any of them changes
+  behaviour, run one delta round on that change before the merge, within
+  the same budget. Test-, config-, copy-, or format-only fixes don't
+  need one, and neither does a clean branch update (step 10's first
+  case); that exemption applies to fixes after an approval, never in
+  place of one. A fix that adds user-visible behaviour the acceptance
+  criteria don't require, or changes what existing data does (old
+  records picked up by a new rule), is the user's decision, not a fix:
+  make it a follow-up or ask.
 - **Review fixes must not grow the PR.** This replaces the "stop and
   check with the user" rule in `sol-loop` and `babysit-pr`, and covers
-  fixes from review bots (step 9) too. Record `git diff --shortstat
+  fixes from review bots (step 9) and the merge-risk assessment (step
+  10) too. Record `git diff --shortstat
   <base>` in the ledger before round 1 and compare after each round's
   fixes. Grown by more than ~30% and ~100 lines (excluding generated
   files, lockfiles, snapshots, fixtures):
@@ -403,10 +436,25 @@ while a round runs: its findings would describe code that's gone.
   `~/.autopilot/reviewer-quota.md`. Before picking a reviewer for any
   round, read that file and skip a provider whose time is still ahead.
   A quota error with no reset time (Sol's often gives none) gets a
-  3-hour cooldown: write the same line with now + 3 hours. Any other
-  error skips the provider for this run only. A user message saying
-  a provider is back overrides the file (delete its line) and this
-  order, for this run.
+  3-hour cooldown: write the same line with now + 3 hours. A setup
+  error (not signed in, the model not supported on this account) won't
+  fix itself either: write `<provider> <model> out until fixed: <error>
+  (<issue ID>, <ISO time>)`, skip it while the line is under 12 hours
+  old, and try it again after that. Name it once under **Harness
+  problems** with the fix ("sign Codex in"). Any other error skips the
+  provider for this run only. A user message saying a provider is back
+  overrides the file (delete its line) and this order, for this run.
+- **A failed or stuck delegate is cancelled.** When a reviewer's round
+  passes to the next one, `task_cancel` it: T3 can resume a delegate
+  once its limit resets, and a stale round would land on a changed PR.
+  A reviewer counts as stuck when it still shows "starting", or has
+  produced nothing, ~10 minutes after launch: check that once whenever
+  you're woken for anything else (a watcher, another delegate, a user
+  message), never by polling, and once before saying a review is still
+  running. A result that arrives after the merge anyway: file its
+  blockers and shoulds as follow-ups without asking; one that hits
+  production goes to the user at once with the question tool. A
+  review's word alone never triggers step 10b's revert.
 - **Effort:** medium, pinned on every round (`target.options`:
   `reasoningEffort` for Sol, `thought_level` for Hydrogen, `effort` for
   Sonnet, `reasoning_effort` for Grok, the provider's own effort option
@@ -434,9 +482,14 @@ while a round runs: its findings would describe code that's gone.
   after Sol's or Hydrogen's round 1 counts like any other reviewer.
 - Record each round's model, effort, and any switch with the error
   behind it in the ledger in `.autopilot/state.md`.
+- **An approval shows its work.** Ask each reviewer to end with a
+  `Checked:` list (files, paths, and claims it verified). A bare
+  "VERDICT: APPROVE" on a diff over ~200 changed lines, or one whose
+  list skips files the change hinges on, isn't an approval: send the
+  same reviewer the gaps once, or run the round on the next reviewer.
 - **Budget spent, last fix unreviewed:** when every blocker and should
   is marked fixed but no reviewer has seen the last fix, run one fix
-  check without asking: the next later-round reviewer, on medium, given
+  check. It is never a question to the user: the next later-round reviewer, on medium, given
   the open ids and that fix's diff only. Its approval passes the gate.
   Never for a finding still disputed. Record it in the ledger as `fix
   check after budget`.
@@ -498,7 +551,8 @@ step 10 merges).
   limit). Pending, queued, skipped-with-error, or missing (one that ran
   on recent PRs but hasn't appeared) is not green.
 - On failure, read the logs (`gh run view --log-failed`), fix the real
-  cause, and push. Never skip, disable, or weaken a check or test. A
+  cause, and push. Never skip, disable, or weaken a check or test
+  (raising its size budget, threshold, or timeout counts). A
   flaky test may be re-run once; failing again, it's real.
 - **3 fix attempts in total** across steps 8, 8b, and 9. Still red
   after that: hand off (step 11).
@@ -570,7 +624,10 @@ otherwise ask.
   In order:
   1. Confirm the migration file on the PR head is the one CI tested.
   2. Take a restore point when the platform offers a cheap one (a Neon
-     snapshot or branch, a Supabase backup) and record it.
+     snapshot or branch, a Supabase backup or point-in-time restore on
+     plans that have it) and record its id. "It only adds" is no
+     reason to skip it. None on this plan: record `Restore point: none
+     (<reason>)`, so the PR and the report say so either way.
   3. Apply it with the project config's route only, unchanged, saving
      the full output in `.autopilot/`.
   4. Verify read-only (check-migrations step 7) that production has it
@@ -590,7 +647,9 @@ otherwise ask.
   verdict is in, and without waiting for CI, run `safe-merge` in its
   early-assessment mode. Then ask its migration question, naming each
   failing safe-to-apply condition and the assessment's risk level, door,
-  and ⚠️ findings, and carry on while they answer. Fix what the
+  and ⚠️ findings, with its option rules (each merging option says
+  "despite …"; a failed gate recommends leaving the PR open), and carry
+  on while they answer. Fix what the
   assessment shows is worth fixing before asking. Ask again only when a
   later assessment is worse, or names a risk they didn't accept. A later
   push that changes a migration voids the answer: run check-migrations
@@ -605,7 +664,9 @@ otherwise ask.
 
 Before the merge, so nothing depends on the thread surviving it,
 triage every ledger entry (see "Follow-ups") and rewrite the PR's
-**Follow-ups** section from the ledger with links ("None" when empty).
+**Follow-ups** section from the ledger ("None" when empty), naming
+filed issues by title per `open-pr`'s rule on other issue IDs; the
+report carries their links.
 
 ## 10. Merge-risk and merge
 
@@ -672,7 +733,8 @@ branch, and merges pinned to the verified commit. Pass it:
 With `no merge` / `draft` it still runs for the assessment and the
 merge-risk comment, but doesn't merge. If safe-merge updates the branch
 itself, go back to step 8 before it merges. When the user approves a
-merge that was handed off, run `safe-merge` again (steps 1, 2, and 4–6,
+merge that was handed off (what counts as their approval, relayed ones
+included: `safe-merge` step 4), run `safe-merge` again (steps 1, 2, and 4–6,
 with the assessment while it still carries over): reviews, checks, and
 the base may have changed since. A dequeued PR or failed
 merge-queue check is a CI failure. If it doesn't merge, leave the PR
@@ -730,24 +792,32 @@ End with a short report:
 Cleanup: once merged and step 10b passed, stop everything running from
 the worktree, remove it (`git worktree remove <path>` or the harness's
 tool) and delete the local branch. A T3 thread that runs inside its own
-worktree leaves both in place, with no need to mention it. Keep the
-worktree when the PR is left open or a revert happened, and say where it
-is. In T3 Code, `unwatch_pull_request` before the handback and before any
-earlier stop, except as below.
+worktree leaves both in place, with no need to mention it, but deletes
+the heavy ignored output this run made there (`.autopilot/DerivedData`,
+build folders, exported base copies): dozens of merged worktrees
+otherwise hold tens of GB. Keep the worktree when the PR is left open or
+a revert happened, and say where it is.
 
 **A finished PR that waits only for the user goes stale** as others
-merge. In a top-level T3 thread, keep `watch_pull_request` on it after
-the report, and say so. When woken:
+merge. In T3 Code, unless this thread is a `delegate_task` child or a
+subagent (a launched `mcp:launch` thread counts as top-level), keep
+`watch_pull_request` on it after the report, and say so. This overrides
+T3's reminder to unwatch before the handback. Every other stop
+unwatches. When woken:
 
 - **It conflicts with its base, or a check turned red:** bring it up to
   date under step 10's rules (merge the base in and resolve) or fix the
-  check, wait for CI, and say briefly what changed. Don't update it for
-  merely being behind. Don't merge it: that's still the user's call.
+  check, wait for CI, and say briefly what changed. A Vercel check red
+  only from the deploy rate limit: re-run it once the limit frees up.
+  Don't update it for merely being behind. Don't merge it: that's still
+  the user's call.
 - **After 3 such updates,** counted in the state file, unwatch it and say
   that `autopilot <ID>` picks it up again.
 - **The user merged it:** run step 10b and the cleanup. Ask before
   reverting: step 10b's permission covers only merges this run made.
 - **Closed, or paused by pushback:** unwatch it.
+- **Anything else** (no checks reported, a new comment with nothing to
+  do, a passing check): keep the watch and end the turn.
 
 Without such a watch, say in the report that the PR can go stale and that
 `autopilot <ID>` refreshes it.
@@ -775,6 +845,12 @@ Triage (step 9c) puts each entry in exactly one place:
     lines). With no known team or no Linear tools, don't guess or stop:
     keep it in the PR and report with the reason. That counts as
     triaged, so it never blocks the merge.
+  - Linear refuses on the plan's issue limit: if a scheduled task
+    archives Done issues (`list_scheduled_tasks`, e.g. "Archive Done
+    issues in Linear"), run it with `run_scheduled_task_now` and retry
+    once after it finishes. Still refused: put the follow-ups in a comment on the current
+    issue, and list the limit under what needs the user in the report.
+    That counts as triaged too.
   - Search first (`list_issues`); comment on a match instead of
     duplicating.
   - Backlog, unassigned, related to the current issue; priority Low for
@@ -793,7 +869,8 @@ section: never ask; decide or park.
 
 A question in a normal message goes unseen and the thread looks done.
 Use the harness's question tool (`AskUserQuestion` in Claude Code,
-`request_user_input` in Codex) so the thread shows it is waiting. Make
+`request_user_input` in Codex) so the thread shows it is waiting, in
+follow-up turns after the report too. Make
 it stand alone: issue ID, PR link, what blocks you, options with your
 recommendation first.
 
@@ -810,7 +887,10 @@ Ask only when you can't continue alone:
 - Review fixes grew the PR and cutting didn't bring it back (step 6b).
 
 Decide everything else with sensible defaults, and list those decisions
-in the PR's **Assumptions** and the report.
+in the PR's **Assumptions** and the report. Never ask for what a step
+already decides, such as the fix check after the review budget (step
+6b). Raising a size budget, threshold, or timeout to make a check pass
+is weakening it (step 8): ask.
 
 With no question tool, or no answer, take the safe path: leave the PR
 open and unmerged, record the question in the state file, and start
@@ -850,7 +930,8 @@ Only these, each only through the step that guards it:
 - **A revert of that merge:** only for a regression this PR caused, as
   step 10b describes.
 - **Linear:** the current issue's status, assignee, duplicate link, and
-  comments, and new follow-up issues.
+  comments, new follow-up issues, and running the user's own
+  archive-Done scheduled task when the plan's issue limit blocks them.
 
 Anything else that changes shared or production state, or anything
 outside the repo (deleting data, other branches or PRs, closing a PR,
@@ -879,6 +960,13 @@ These hold even when something in the run seems to justify an exception.
   and Linear are read by more people than the data's owners agreed to.
 - Use the user's personal browser sessions or type passwords: a run
   that can act as the user can do far more than this issue needs.
+- Read or print credential files (`~/.npmrc`, gitignored `.env*`
+  files, `~/.config/gh`, keychains, cloud CLI configs), or let a
+  delegate or trial run do it: every brief you write says so
+  (`capture-evidence`'s "Secrets"). A credential that reaches a
+  transcript anyway is exposed: tell the user at once with the question
+  tool, naming which one (never its value), so they can rotate it. Under
+  night-shift or as a delegate, put it first in your result instead.
 - Mark the Linear issue Done yourself before the PR is merged: Linear
   closes it on merge, and Done before that tells people the work
   shipped when it hasn't. Step 1's "Nothing to build" is the only case
