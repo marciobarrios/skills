@@ -415,16 +415,20 @@ while a round runs: its findings would describe code that's gone.
      open, with **auto-merge off** and the finding under **Review
      findings open**.
 - **Model:** Sol's quota is scarce, so it runs round 1 only: the latest
-  GPT Sol `orchestrator_capabilities` offers, never a pinned older one.
+  GPT Sol `orchestrator_capabilities` offers on the `codex` provider,
+  never a pinned older one.
   Later rounds (fix checks and delta rounds) use the first of these
   that can run, each the latest version offered (a provider that is
   missing, disabled, or doesn't offer the model can't run; go to the
   next):
   1. Gemini Hydrogen (`antigravity` provider).
-  2. DeepSeek Flash (`opencode` provider only: on `cursor` it bills
-     prepaid credit).
+  2. DeepSeek Flash (`opencode` provider).
   3. Grok (`grok-4.7`, `cursor` provider).
   4. Claude Sonnet (`claude-sonnet-5-6`), a fresh subagent.
+  Each reviewer runs only on the provider named for it, which the
+  user's subscription covers. Never route a model through another
+  provider that bills it separately (Sol or DeepSeek on `cursor`), even
+  when its own provider is out: go to the next reviewer instead.
   Skip Grok and Sonnet when their provider's remaining quota is under
   25% (read as for effort below): that quota also runs the implementer
   and other work. With all of them skipped or unable to run, the round
